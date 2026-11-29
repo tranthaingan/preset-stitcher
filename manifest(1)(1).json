@@ -1,0 +1,12 @@
+{
+  "display_name": "缝缝器",
+  "loading_order": 100,
+  "requires": [],
+  "optional": [],
+  "js": "index.js",
+  "css": "style.css",
+  "author": "你的名字",
+  "version": "2.30.0",
+  "homePage": "https://github.com/你的用户名/SillyTavern-Fengfengqi",
+  "auto_update": false
+}
