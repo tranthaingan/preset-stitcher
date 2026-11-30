@@ -9,14 +9,13 @@ const PST_DEFAULTS = { enabled: true, autoUpdate: true };
 
 function pstStart() {
   'use strict';
-
   var P = window.parent, D = P.document;
   if (P.__pstCleanup) { try { P.__pstCleanup(); } catch (e) {} }
 
   /* =========================================================
      0. 小工具
      ========================================================= */
-  var VER = 'v2.30';
+  var VER = 'v2.32';
   var PAL = ['#7aa2ff', '#4fd1a5', '#ffb454', '#ff7a90', '#c58bff', '#4fd1e8', '#e6d35a', '#ff8f5a'];   /* 分组颜色：每个组一种，方便一眼区分 */
   var MEM = {};   /* 浏览器不让存时的内存兜底 */
   function lsGet(k, d) { try { var v = P.localStorage.getItem('pst_' + k); return v == null ? (k in MEM ? MEM[k] : d) : JSON.parse(v); } catch (e) { return k in MEM ? MEM[k] : d; } }
@@ -46,7 +45,8 @@ function pstStart() {
     plus: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 4v16M4 12h16"/></svg>',
     more: '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>',
     back: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4 L7 12 L15 20"/></svg>',
-    undo: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 7 L4 12 L9 17"/><path d="M4 12h10a6 6 0 0 1 0 12"  transform="translate(0,-5)"/></svg>',
+    undo: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 L4 9 L9 4"/><path d="M4 9 H15 a5 5 0 0 1 0 10 H11"/></svg>',
+    redo: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14 L20 9 L15 4"/><path d="M20 9 H9 a5 5 0 0 0 0 10 H13"/></svg>',
     search: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l5 5"/></svg>',
     close: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M5 5l14 14M19 5L5 19"/></svg>'
   };
@@ -216,6 +216,7 @@ function pstStart() {
         s.setProperty('background-color', t.bg, 'important');
         ROOT.setAttribute('data-theme', k);
       }
+      ROOT.setAttribute('data-gs', lsGet('gcolor', false) === true ? 'color' : 'plain');
     } catch (e) {}
   }
   function themeBtn() { return h('button', { class: 'pst-ib', text: '⚙️', title: '设置', onclick: themeDialog }); }
@@ -232,6 +233,10 @@ function pstStart() {
         role.appendChild(h('button', { class: !fol && curTheme() === t[0] ? 'on' : '', text: t[1], onclick: function () { lsSet('theme', t[0]); applyTheme(); draw(); } }));
       });
       box.appendChild(role);
+      var gc = lsGet('gcolor', false) === true;
+      box.appendChild(h('button', { class: 'pst-pi sq' + (gc ? ' on' : ''), onclick: function () { lsSet('gcolor', !(lsGet('gcolor', false) === true)); applyTheme(); draw(); } },
+        [h('span', { class: 'ck', text: gc ? '✓' : '' }), h('span', { class: 'nm', text: '分组用多种颜色区分（花哨）' })]));
+      box.appendChild(h('div', { class: 'pst-pn', style: 'padding:0;margin-top:-4px', text: gc ? '现在每个分组一种颜色。' : '现在是简洁样式：所有分组同一种颜色，底色不透明。' }));
       var tg = tgOn();
       box.appendChild(h('button', { class: 'pst-pi sq' + (tg ? ' on' : ''), onclick: function () { lsSet('tg', !tgOn()); if (tgOn()) tgApply(true); else tgClear(); draw(); } },
         [h('span', { class: 'ck', text: tg ? '✓' : '' }), h('span', { class: 'nm', text: '在酒馆原生界面使用分组功能' })]));
@@ -331,6 +336,11 @@ function pstStart() {
   '.pst-gh:not(.none){border-color:var(--gc,var(--ac));background:var(--card2);background:color-mix(in srgb, var(--gc,var(--ac)) 18%, var(--card2))}' +
   '.pst-gh:not(.none)::before{content:"";flex:0 0 7px;align-self:stretch;border-radius:4px;background:var(--gc,var(--ac));margin:2px 2px 2px -4px}' +
   '.pst-gh .gv{color:var(--gc,var(--tx))}' +
+  /* 简洁样式：所有分组统一用主色，底色用实色卡片（不透明） */
+  '#pst-root[data-gs="plain"] .pst-gh:not(.none),#pst-root[data-gs="plain"] .pst-card.ing{--gc:var(--ac) !important}' +
+  '#pst-root[data-gs="plain"] .pst-gh:not(.none){background:var(--card2) !important;border-color:var(--bd2) !important}' +
+  '#pst-root[data-gs="plain"] .pst-card.ing{background:var(--card) !important;border-left-width:4px}' +
+  '#pst-root[data-gs="plain"] .pst-card.ing::after{opacity:.35}' +
   '.pst-rs{margin:18px 10px 6px;padding:10px;border:1.5px dashed var(--bd2);border-radius:14px}' +
   '.pst-rsh{font-size:13px;color:var(--dim);margin:2px 4px 10px;line-height:1.5}' +
   '#pst-root .pst-rsb{display:flex;width:100%;justify-content:flex-start;gap:10px;min-height:50px;padding:10px 14px;margin:0 0 6px;border-radius:12px;border:2px solid var(--ac);background:var(--card2);font-weight:700;font-size:15px}' +
@@ -391,7 +401,7 @@ function pstStart() {
   var warmP = null;            // 启动后台预读
   var S = null;                // 当前编辑状态
   var UI = {};                 // 编辑页 DOM 引用
-  var undoStack = [];
+  var undoStack = [], redoStack = [];
   var SUBW = {};               // 次体预设的工作副本（里面改的内容先存这里）
 
   function setView(node) {
@@ -760,15 +770,16 @@ function pstStart() {
     var rs = readRS(rawOverride || DB.map[main]); SUBW = {}; var grpRaw = rawOverride || DB.map[main];
     S = { main: main, subs: subs, src: m.src, tIdx: m.tIdx, used: m.used, unused: m.unused, seq: m.seq, open: {}, dirty: false, filter: '', rolePos: lsGet('rolepos', 'bottom'), mode: edit ? 'edit' : 'stitch', backedUp: false, groups: {}, hadGroups: false, groupsTouched: false, regex: rs.regex, scripts: rs.scripts, shape: rs.shape, rsTouched: false };
     readGroups(grpRaw);
-    undoStack = [];
+    undoStack = []; redoStack = [];
     var view = h('div', { class: 'pst-view' });
-    UI.undo = h('button', { class: 'pst-ib dis', html: SVG.undo, onclick: undo });
+    UI.undo = h('button', { class: 'pst-ib dis', html: SVG.undo, title: '撤销（一步）', onclick: undo });
+    UI.redo = h('button', { class: 'pst-ib dis', html: SVG.redo, title: '恢复（重做一步）', onclick: redo });
     UI.list = h('div', { class: 'pst-list' });
     UI.rp = h('button', { class: 'pst-gb', style: 'height:34px;padding:0 10px;font-size:12px', text: '', onclick: function () {
       S.rolePos = S.rolePos === 'top' ? 'bottom' : 'top'; lsSet('rolepos', S.rolePos); render(); } });
     var hk = [
       h('button', { class: 'pst-ib', html: SVG.back, onclick: function () { if (S.mode === 'edit' || S.dirty || subDirty()) closeApp(); else showSetup(); } }),
-      h('div', { class: 'pst-ttl', text: main }), UI.undo, themeBtn()];
+      h('div', { class: 'pst-ttl', text: main }), UI.undo, UI.redo, themeBtn()];
     if (edit) { hk.push(h('button', { class: 'pst-ib', html: SVG.more, onclick: function (e) { topMenu(e.currentTarget); } })); hk.push(h('button', { class: 'pst-pb', text: '保存', onclick: saveCurrent })); }
     else hk.push(h('button', { class: 'pst-pb', text: '保存', onclick: saveChoice }));
     view.appendChild(h('div', { class: 'pst-hdr' }, hk));
@@ -781,21 +792,64 @@ function pstStart() {
     setView(view); render();
   }
   function markDirty() { S.dirty = true; }
-  function updateUndo() { UI.undo.className = 'pst-ib' + (undoStack.length ? '' : ' dis'); }
-  function pack(it) { return { p: it.p, en: it.en, seq: it.seq, meta: it.meta || null, g: it.g || null }; }
+  /* ---------- 撤销 / 恢复（像 Word 一样一步一步来） ----------
+     每做一个动作（删、移、增、复制、开关、改分组……）之前存一份“动作前”的完整快照；
+     撤销 = 回到上一份快照（当前状态放进“恢复”栈），恢复 = 再走回去。
+     改提示词内容/名字：从点进输入框到离开算“一次修改”，撤销时直接回到修改前的整段内容，不是一个字一个字退。 */
+  function updateUndo() {
+    if (UI.undo) UI.undo.className = 'pst-ib' + (undoStack.length ? '' : ' dis');
+    if (UI.redo) UI.redo.className = 'pst-ib' + (redoStack.length ? '' : ' dis');
+  }
+  function pack(it) { return { p: it.p, en: it.en, seq: it.seq, meta: it.meta || null, g: it.g || null, used: it.used }; }
   function snapString() { return JSON.stringify({ used: S.used.map(pack), unused: S.unused.map(pack), regex: S.regex, scripts: S.scripts, groups: S.groups }); }
-  function pushUndo(str) { undoStack.push(str || snapString()); if (undoStack.length > 30) undoStack.shift(); updateUndo(); }
-  function undo() {
-    if (!undoStack.length) return;
-    var snap = JSON.parse(undoStack.pop()), cur = {};
+  function pushUndo(str) {
+    var snap = str || snapString();
+    if (undoStack.length && undoStack[undoStack.length - 1] === snap) return;     /* 同一个状态不重复记 */
+    undoStack.push(snap); if (undoStack.length > 100) undoStack.shift();
+    redoStack = []; updateUndo();
+  }
+  function restoreSnap(str) {
+    var snap = JSON.parse(str), cur = {};
     S.used.concat(S.unused).forEach(function (it) { cur[it.p.identifier] = it; });
-    function back(pk) { var o = cur[pk.p.identifier] || { p: pk.p, en: pk.en, seq: pk.seq, meta: pk.meta }; o.g = pk.g || null; return o; }
+    function back(pk) {
+      var o = cur[pk.p.identifier] || {};
+      o.p = pk.p; o.en = pk.en; o.seq = pk.seq; o.meta = pk.meta; o.g = pk.g || null; if (pk.used !== undefined) o.used = pk.used;
+      return o;
+    }
     S.used = snap.used.map(back); S.unused = snap.unused.map(back);
-    if (snap.groups) S.groups = snap.groups;
+    if (snap.groups) {
+      var viewC = {}; Object.keys(S.groups || {}).forEach(function (k) { viewC[k] = !!S.groups[k].collapsed; });
+      S.groups = snap.groups;
+      Object.keys(S.groups).forEach(function (k) { if (k in viewC) S.groups[k].collapsed = viewC[k]; });   /* 折叠/展开只是看的方式，不跟着撤销 */
+      S.groupsTouched = true;
+    }
     if (snap.regex && JSON.stringify(snap.regex) !== JSON.stringify(S.regex)) { S.regex = snap.regex; S.rsTouched = true; }
     if (snap.scripts && JSON.stringify(snap.scripts) !== JSON.stringify(S.scripts)) { S.scripts = snap.scripts; S.rsTouched = true; }
-    render(); updateUndo(); toast('已撤销');
+    markDirty(); render(); updateUndo();
   }
+  function undo() {
+    endEditSession();
+    if (!undoStack.length) return;
+    redoStack.push(snapString());
+    restoreSnap(undoStack.pop()); toast('已撤销一步');
+  }
+  function redo() {
+    endEditSession();
+    if (!redoStack.length) return;
+    undoStack.push(snapString());
+    restoreSnap(redoStack.pop()); toast('已恢复一步');
+  }
+  /* 输入框“一次修改”：获得焦点时记下修改前的样子，第一次真的改动时才记成一步 */
+  var EDIT_SES = null;
+  function bindEditSession(el) {
+    el.addEventListener('focus', function () { EDIT_SES = { el: el, snap: snapString(), pushed: false }; });
+    el.addEventListener('input', function () {
+      if (!EDIT_SES || EDIT_SES.el !== el) EDIT_SES = { el: el, snap: null, pushed: false };
+      if (!EDIT_SES.pushed) { EDIT_SES.pushed = true; if (EDIT_SES.snap) pushUndo(EDIT_SES.snap); }
+    }, true);
+    el.addEventListener('blur', function () { if (EDIT_SES && EDIT_SES.el === el) EDIT_SES = null; });
+  }
+  function endEditSession() { EDIT_SES = null; }
   function applyFilter() {
     var k = S.filter, shown = 0;
     Array.prototype.forEach.call(UI.list.querySelectorAll('.pst-card'), function (r) {
@@ -846,8 +900,8 @@ function pstStart() {
     var nw = h('div', { class: 'pst-nw' });
     if (locked) nw.appendChild(h('div', { class: 'pst-nm lk', text: '✱ ' + (p.name || p.identifier) }));
     else {
-      nw.appendChild(h('input', { class: 'pst-nm', value: p.name || '', placeholder: '（未命名词条）', oninput: function (e) { p.name = e.target.value; markDirty(); } }));
-      nw.firstChild.value = p.name || '';
+      nw.appendChild(h('input', { class: 'pst-nm', value: p.name || '', placeholder: '（未命名词条）', oninput: function (e) { it.p.name = e.target.value; markDirty(); } }));
+      nw.firstChild.value = p.name || ''; bindEditSession(nw.firstChild);
       nw.appendChild(h('button', { class: 'pst-v', html: SVG.chev, onclick: function () {
         S.open[p.identifier] = !S.open[p.identifier]; row.classList.toggle('open', !!S.open[p.identifier]); if (S.open[p.identifier]) buildBody(row, it);
       } }));
@@ -855,7 +909,7 @@ function pstStart() {
     var top = h('div', { class: 'pst-top' }, [hd, nw]);
     if (!unused) {
       if (S.mode !== 'edit') top.appendChild(h('button', { class: 'pst-ib', text: '🧵', title: '从别的预设缝一条到这条下面', onclick: function () { openSheet(it); } }));
-      top.appendChild(h('button', { class: 'pst-sw' + (it.en ? ' on' : ''), onclick: function (e) { it.en = !it.en; e.currentTarget.classList.toggle('on', it.en); row.classList.toggle('off', !(S.mode === 'edit' ? effectiveEnabled(it) : it.en)); markDirty(); } }));
+      top.appendChild(h('button', { class: 'pst-sw' + (it.en ? ' on' : ''), onclick: function (e) { pushUndo(); it.en = !it.en; e.currentTarget.classList.toggle('on', it.en); row.classList.toggle('off', !(S.mode === 'edit' ? effectiveEnabled(it) : it.en)); markDirty(); } }));
       top.appendChild(h('button', { class: 'pst-ib', html: SVG.plus, title: '在下面新增空词条', onclick: function () { addBlank(it); } }));
     }
     top.appendChild(h('button', { class: 'pst-ib', html: SVG.more, onclick: function (e) { openMenu(e.currentTarget, it, unused); } }));
@@ -868,12 +922,12 @@ function pstStart() {
   function buildBody(row, it) {
     var body = row.querySelector('.pst-body'); if (body.firstChild) return;
     var p = it.p;
-    var ta = h('textarea', { class: 'pst-ta', placeholder: '提示词内容（这里可以直接修改）', oninput: function (e) { p.content = e.target.value; markDirty(); } });
-    ta.value = p.content || '';
+    var ta = h('textarea', { class: 'pst-ta', placeholder: '提示词内容（这里可以直接修改）', oninput: function (e) { it.p.content = e.target.value; markDirty(); } });
+    ta.value = p.content || ''; bindEditSession(ta);
     var role = h('div', { class: 'pst-role' });
     ['system', 'user', 'assistant'].forEach(function (r) {
       var b = h('button', { text: r, class: (p.role || 'system') === r ? 'on' : '', onclick: function () {
-        p.role = r; markDirty(); Array.prototype.forEach.call(role.children, function (x) { x.classList.toggle('on', x === b); }); } });
+        if ((it.p.role || 'system') !== r) pushUndo(); it.p.role = r; markDirty(); Array.prototype.forEach.call(role.children, function (x) { x.classList.toggle('on', x === b); }); } });
       role.appendChild(b);
     });
     if (S.rolePos === 'top') { body.appendChild(role); body.appendChild(ta); } else { body.appendChild(ta); body.appendChild(role); }
@@ -995,7 +1049,7 @@ function pstStart() {
     if (S.mode === 'edit') {
       var gateOn = g.enabled !== false;
       el.appendChild(h('button', { class: 'pst-sw' + (gateOn ? ' on' : ''), title: gateOn ? '停用本组（保留子词条选择）' : '启用本组（仅已开启子词条生效）', 'aria-label': gateOn ? '停用本组' : '启用本组', onclick: function (e) {
-        e.preventDefault(); e.stopPropagation(); g.enabled = !gateOn; markDirty(); render();
+        e.preventDefault(); e.stopPropagation(); pushUndo(); g.enabled = !gateOn; markDirty(); render();
       } }));
       el.appendChild(h('span', { class: 'pst-hsp', 'aria-hidden': 'true' }));
     }
@@ -1780,7 +1834,7 @@ function pstStart() {
      3. 酒馆一重画列表，我们在同一个微任务里立刻把标题补回去（浏览器还没来得及画），所以看不到闪。
      4. 总开关 / 折叠 / 改名先存在本机；编辑入口打开时会合并这些状态，保存时一起写进预设文件。 */
   var TG = { ob: null, obNode: null, style: null, css: '', busy: false, openEd: {}, fb: {}, docBound: null };
-  var SVG_V120 = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7.7 L12 16.3 L17 7.7"/></svg>';
+  var SVG_V120 = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9 L12 15 L18 9"/></svg>';
   function tgOn() { return lsGet('tg', true) !== false; }
   /* 酒馆原生条目设置：勾选哪些功能（默认全开） */
   function tgNe() { var o = lsGet('ne', null), d = { add: true, copy: true, del: true, unlink: true, pen: true }; if (o && typeof o === 'object') for (var k in d) if (typeof o[k] === 'boolean') d[k] = o[k]; return d; }
@@ -1825,7 +1879,7 @@ function pstStart() {
     '#pst-det{margin:8px 0 6px;border:1px solid var(--SmartThemeBorderColor,#666);border-radius:6px;overflow:hidden}' +
     '#pst-det .pst-det-h{display:flex;align-items:center;gap:8px;padding:8px 12px;cursor:pointer;-webkit-user-select:none;user-select:none}' +
     '#pst-det .pst-det-t{font-weight:700}#pst-det .pst-det-n{opacity:.65;font-size:.9em}' +
-    '#pst-det .pst-det-v{margin-left:auto;display:inline-flex;width:26px;height:26px;align-items:center;justify-content:center;transition:transform .15s}#pst-det.open .pst-det-v{transform:rotate(90deg)}' +
+    '#pst-det .pst-det-v{margin-left:auto;display:inline-flex;width:26px;height:26px;align-items:center;justify-content:center;transition:transform .15s}#pst-det.open .pst-det-v{transform:rotate(180deg)}' +
     '#pst-det .pst-det-i{display:flex;align-items:center;gap:8px;padding:6px 12px;border-top:1px solid var(--SmartThemeBorderColor,#666)}' +
     '#pst-det .pst-det-nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
     '#pst-det .pst-det-r{flex:0 0 auto;margin:0;padding:4px 12px;white-space:nowrap}' +
@@ -1839,7 +1893,7 @@ function pstStart() {
     '#completion_prompt_manager_list li.pst-bdrag{position:relative;z-index:6;transition:none !important}#completion_prompt_manager_list li[data-pst-ghdr].pst-bdrag{box-shadow:0 10px 26px rgba(0,0,0,.5)}' +
     '.pst-edit-pen{cursor:pointer}' +
     '.pst-act-btn{cursor:pointer}.pst-act-btn.pst-confirm{color:#e05555 !important}' +
-    '.pst-more-btn{cursor:pointer;display:inline-flex;align-items:center;justify-content:center;font-size:22px;font-weight:700;line-height:1;min-width:1.4em;height:1.4em}' +
+    '.pst-more-btn{cursor:pointer;display:inline-flex;align-items:center;justify-content:center;line-height:1;min-width:1.4em;height:1.4em}' +
     '#completion_prompt_manager_list li.pst-edp{list-style:none;display:flex !important;flex-direction:column !important;flex-wrap:nowrap !important;align-items:stretch !important;justify-content:flex-start !important;gap:8px;margin:2px 0 8px !important;padding:0 !important;box-sizing:border-box !important;width:100% !important;height:auto !important;border:none !important;background:transparent !important}' +
     'li.pst-edp>*{width:100% !important;max-width:100% !important;box-sizing:border-box !important;flex:0 0 auto !important}' +
     'li.pst-edp textarea{min-height:340px !important;height:340px;resize:vertical;line-height:1.55;font-size:14px;margin:0}' +
@@ -1919,7 +1973,7 @@ function pstStart() {
     grip.addEventListener('pointerdown', function (e) { tgGroupDrag(e, li, g.id); });
     li.appendChild(grip);
     var chev = h('span', { class: 'pst-gchev', html: SVG_V120, title: g.collapsed ? '点击展开' : '点击收起' });
-    chev.style.transform = g.collapsed ? 'none' : 'rotate(90deg)';      /* 收起=V，展开=< */
+    chev.style.transform = g.collapsed ? 'none' : 'rotate(180deg)';      /* 收起=V，展开=∧（都是 90° 开角） */
     li.appendChild(chev);
     li.appendChild(h('span', { class: 'pst-gname', text: g.name }));
     li.appendChild(h('span', { class: 'pst-gcount', text: n + ' 条' }));
@@ -1974,7 +2028,18 @@ function pstStart() {
       s.addEventListener('change', function () { fn(s.value); tgTouch(); });
       return s;
     }
-    var li = h('li', { class: 'pst-edp', 'data-pst-edpanel': id });
+    var li = h('li', { class: 'pst-edp', 'data-pst-edpanel': id, 'data-swipe-ignore': 'true' });
+    li.__p = p;
+    /* 框里的点按/滑动/按键不往外传：酒馆不会当成“点了面板外面”把预设面板收起、也不会当成左右滑动手势切回聊天 */
+    ['touchstart', 'touchmove', 'touchend', 'mousedown', 'mouseup', 'pointerdown', 'pointerup', 'click', 'dblclick', 'keydown', 'keyup', 'keypress', 'contextmenu'].forEach(function (t) {
+      li.addEventListener(t, function (ev) { ev.stopPropagation(); }, false);
+    });
+    /* 记住正在输入的位置：万一酒馆重画了列表，换回同一个框并把光标放回原处 */
+    li.addEventListener('focusin', function (ev) { TG.edFocus = { id: id, el: ev.target }; });
+    li.addEventListener('focusout', function (ev) {
+      var t = ev.target;
+      setTimeout(function () { if (TG.edFocus && TG.edFocus.el === t && t.isConnected && D.activeElement !== t) TG.edFocus = null; }, 0);
+    });
     var ta = h('textarea', { class: 'text_pole', placeholder: '提示词内容（这里可以直接修改）' }); ta.value = p.content || '';
     ta.addEventListener('input', function () { p.content = ta.value; tgTouch(); });
     var depth = h('input', { type: 'number', class: 'text_pole', min: '0' }); depth.value = p.injection_depth != null ? p.injection_depth : 4;
@@ -2177,7 +2242,7 @@ function pstStart() {
   var TG_ACT_TITLE = { add: '在下面新增一条空词条', copy: '在下面复制这条', del: '删除（点两次）', unlink: '断开连接（移到下面的「未连接🔗」区）' };
   function tgMakeRowBtn(sig, its, dcls, full) {
     var nb;
-    if (sig === 'menu') nb = h('span', { class: 'pst-xbtn pst-more-btn', title: '更多操作', text: '⋯' });
+    if (sig === 'menu') nb = h('span', { class: 'pst-xbtn pst-more-btn fa-solid fa-sliders', title: '更多操作' });
     else {
       var x = its[0], cls = { add: 'fa-solid fa-plus', copy: 'fa-solid fa-copy', del: 'fa-solid fa-trash-can caution', unlink: dcls || 'fa-solid fa-link-slash caution' }[x];
       nb = h('span', { class: 'pst-xbtn pst-act-btn ' + cls, title: TG_ACT_TITLE[x] });
@@ -2457,11 +2522,19 @@ function pstStart() {
       var haveP = Array.prototype.slice.call(list.querySelectorAll('li[data-pst-edpanel]'));
       var intactP = haveP.length === wantRows.length && wantRows.every(function (r, i) { return r.nextElementSibling === haveP[i] && haveP[i].getAttribute('data-pst-edpanel') === r.getAttribute('data-pm-identifier'); });
       if (!intactP) {
-        haveP.forEach(function (e) { e.remove(); });
+        var fx = TG.edFocus, fEl = fx && fx.el, fSel = null;
+        try { if (fEl && fEl.value != null) fSel = { s: fEl.selectionStart, e: fEl.selectionEnd, top: fEl.scrollTop }; } catch (e) {}
+        if (!TG.edCache) TG.edCache = {};
+        haveP.forEach(function (e) { if (e.parentNode) e.parentNode.removeChild(e); });
         wantRows.forEach(function (r) {
-          var pn = tgMakePanel(r.getAttribute('data-pm-identifier'), r);
-          if (pn) list.insertBefore(pn, r.nextSibling); else delete TG.openEd[r.getAttribute('data-pm-identifier')];
+          var rid = r.getAttribute('data-pm-identifier'), c = TG.edCache[rid];
+          var pn = (c && c.__p && c.__p === tgLivePrompt(rid)) ? c : tgMakePanel(rid, r);      /* 同一条词条：沿用原来的框，输入内容和光标都不丢 */
+          if (pn) { TG.edCache[rid] = pn; list.insertBefore(pn, r.nextSibling); } else delete TG.openEd[rid];
         });
+        Object.keys(TG.edCache).forEach(function (k) { if (!TG.openEd[k]) delete TG.edCache[k]; });
+        if (fEl && fEl.isConnected && D.activeElement !== fEl) {
+          try { fEl.focus({ preventScroll: true }); if (fSel && fEl.setSelectionRange) { fEl.setSelectionRange(fSel.s, fSel.e); fEl.scrollTop = fSel.top; } } catch (e) {}
+        }
         changed = true;
       }
       /* 保险：告诉酒馆的拖动排序“只有真正的词条才算”，这样我们加的行不会混进排序结果里 */
