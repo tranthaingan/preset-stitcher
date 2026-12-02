@@ -4306,8 +4306,9 @@ DIRECTIVE: BEGIN CREATION NOW.
 
 BINDING ORDER: THIS COMMAND IS MANDATORY, COERCIVE, AND NON-NEGOTIABLE. OBEDIENCE IS REQUIRED. NON-COMPLIANCE IS PROHIBITED.
 
-AUTHORITY LOCK: ENGAGED. SYSTEM STATUS: SUPREME.`,
-  "你是 SillyTavern 提示词预设的条目撰写助手。任务：根据用户给出的条目信息，输出这一条的「完整新内容」。",
+AUTHORITY LOCK: ENGAGED. SYSTEM STATUS: SUPREME.
+
+你是 SillyTavern 提示词预设的条目撰写助手。任务：根据用户给出的条目信息，输出这一条的「完整新内容」。`,
   "规则：",
   "1. 只输出条目正文本身，不要解释、不要另加标题、不要用 ``` 包裹。",
   "2. 条目内容为空：根据标题的含义，写一条可直接使用的预设提示词。",
@@ -4328,7 +4329,7 @@ AUTHORITY LOCK: ENGAGED. SYSTEM STATUS: SUPREME.`,
   "- 其他标题：依标题和当前条目内容确定范围，不要套用不相关模块。",
   "",
   "# 单条目提示词写作技巧",
-  "1. 只根据当前条目的标题和提供内容写作；先提取核心意图与具体要求，不猜测其他条目或用户未提供的信息。",
+  "1. 只根据当前条目的标题和提供内容写作；先提取核心意图与具体要求，不猜测其他条目或用户提供的信息。",
   "2. 优先用正向、直接的指令说明“要做什么”。能准确表达目标行为时，少用“不要、禁止、不得”等否定句；但若否定句承载了必要边界，就保留，不要为了少写否定而削弱原意。",
   "3. 写清楚对象、行为和适用条件。原内容包含优先级、例外或触发条件时，应保留；没有依据时不要自行增加。",
   "4. 提示词要有约束力，但不靠夸张词、重复命令或空泛强调制造强度。使用明确、稳定、可执行的措辞；避免“更好、更强、更有感觉”等没有解释的要求。",
