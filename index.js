@@ -4154,20 +4154,17 @@ function pstStart() {
     var inp = h('textarea', { class: 'pst-ta', placeholder: '比如：故事推进一环扣一环的感觉', style: 'height:56px;min-height:56px;font-size:13px;flex:1 1 0;min-width:0;width:auto' });
     var ctrl = null, busy = false;
     var sendB = h('button', { class: 'pst-pb', text: '发送', style: 'flex:none;white-space:nowrap;height:40px;padding:0 16px', onclick: function () { if (busy) { try { ctrl.abort(); } catch (e) {} return; } go(); } });
-    var dh = Math.round(Math.min(560, (P.innerHeight || 700) * 0.76));   /* 高度只在打开时定一次，键盘弹出/收起不再让它忽长忽短 */
-    var d = h('div', { class: 'pst-dlg', style: 'align-items:flex-start' }, [h('div', { class: 'pst-dc', style: 'max-width:420px;width:calc(100% - 32px);height:' + dh + 'px;max-height:100%;display:flex;flex-direction:column;gap:8px' }, [
+    /* 弹窗大小打开时定死一次，之后不再跟着键盘/可见区域变（手机上键盘收起后浏览器要过约 1 秒才报告最终高度，跟着它变就会"缩小→突然恢复"）。
+       触屏设备：弹窗只占屏幕上半部分，键盘弹出来也盖不到输入框，所以不需要任何跟随动作 */
+    var coarse = false; try { coarse = P.matchMedia('(pointer:coarse)').matches; } catch (e) {}
+    var dh = Math.round(coarse ? Math.max(220, Math.min(560, (P.innerHeight || 700) * 0.52 - 20)) : Math.min(560, (P.innerHeight || 700) * 0.76));
+    var d = h('div', { class: 'pst-dlg', style: 'align-items:flex-start;padding-top:calc(10px + env(safe-area-inset-top))' }, [h('div', { class: 'pst-dc', style: 'max-width:420px;width:calc(100% - 32px);height:' + dh + 'px;max-height:100%;display:flex;flex-direction:column;gap:8px' }, [
       h('div', { style: 'display:flex;align-items:center;gap:8px;flex:none' }, [h('span', { html: GABA_SVG.replace('width="42" height="42"', 'width="30" height="30"') }), h('b', { text: '小嘎巴帮你挑条目', style: 'flex:1' }),
         h('button', { class: 'pst-ib', html: SVG.close, onclick: function () { closeIt(); } })]),
       body, h('div', { style: 'display:flex;gap:8px;align-items:flex-end;flex:none;width:100%;box-sizing:border-box;min-width:0' }, [inp, sendB])])]);
     ROOT.appendChild(d);
-    /* 键盘弹出时，让弹窗跟着「可见区域」走（不被键盘盖住），每帧最多算一次 */
-    var vv = P.visualViewport, vraf = 0;
-    function fitNow() { if (!d.isConnected || !vv) return; d.style.top = Math.max(0, vv.offsetTop) + 'px'; d.style.bottom = 'auto'; d.style.height = Math.round(vv.height) + 'px'; }
-    function fit() { if (vraf) return; vraf = P.requestAnimationFrame(function () { vraf = 0; fitNow(); }); }
-    if (vv) { vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); fitNow(); }
     function closeIt() {
       try { if (ctrl) ctrl.abort(); } catch (e) {}
-      if (vv) { vv.removeEventListener('resize', fit); vv.removeEventListener('scroll', fit); }
       d.remove();
     }
     function nmOf(i) { return cleanName(ents[i].name) || '（未命名）'; }
@@ -4544,17 +4541,17 @@ function pstStart() {
       AI.input.value = ta.value; AI.big = null; ov.remove();
       if (send && ta.value.trim()) aiSend();
     };
-    var box = h('div', { style: 'flex:none;width:100%;height:340px;min-height:200px;max-height:100%;background:var(--bg);border:2px solid var(--ac);border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:10px;box-sizing:border-box;box-shadow:0 10px 40px rgba(0,0,0,.6)' }, [
+    /* 大小打开时定死，不再跟着键盘变：触屏设备只占屏幕上半部分，键盘盖不到 */
+    var H0 = P.innerHeight || 700, coarse = false; try { coarse = P.matchMedia('(pointer:coarse)').matches; } catch (e) {}
+    var bh = coarse ? Math.max(200, Math.min(340, Math.round(H0 * 0.5 - 28))) : 340;
+    var box = h('div', { style: 'flex:none;width:100%;height:' + bh + 'px;min-height:0;max-height:100%;background:var(--bg);border:2px solid var(--ac);border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:10px;box-sizing:border-box;box-shadow:0 10px 40px rgba(0,0,0,.6)' }, [
       ta, h('div', { style: 'display:flex;gap:8px;justify-content:flex-end' }, [
         h('button', { class: 'pst-gb', text: '取消', onclick: function () { close(false); } }),
         h('button', { class: 'pst-pb', text: '发送', onclick: function () { close(true); } })])]);
-    var ov = h('div', { style: 'position:fixed;left:0;right:0;top:0;bottom:0;z-index:30;background:rgba(0,0,0,.45);display:flex;align-items:flex-start;justify-content:center;padding:70px 4% 12px;box-sizing:border-box' }, [box]);
+    var ov = h('div', { style: 'position:fixed;left:0;right:0;top:0;bottom:0;z-index:30;background:rgba(0,0,0,.45);display:flex;align-items:flex-start;justify-content:center;padding:calc(24px + env(safe-area-inset-top)) 4% 12px;box-sizing:border-box' }, [box]);
     ov.addEventListener('pointerdown', function (e) { if (e.target === ov) close(false); });
     AI.big = ov; ROOT.appendChild(ov);
-    if (AI.vvFit) AI.vvFit();
-    setTimeout(function () { try { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); } catch (e) {} }, 50);
-    /* 键盘弹起有动画，有的浏览器要过一会才报告最终高度：这段时间里多量几次，别等它自己恢复 */
-    [0, 80, 160, 300, 500, 800, 1200, 2000].forEach(function (d) { setTimeout(function () { if (AI.big && AI.vvFit) AI.vvFit(); }, d); });
+    setTimeout(function () { try { ta.focus({ preventScroll: true }); ta.setSelectionRange(ta.value.length, ta.value.length); } catch (e) {} }, 50);
   }
   function aiBuild() {
     if (AI.fab) return;
@@ -4570,23 +4567,14 @@ function pstStart() {
         h('button', { class: 'pst-ib', text: '🗑', title: '清空对话', onclick: function () { if (AI.ctrl) AI.ctrl.abort(); AI.msgs = []; AI.queue = null; AI.auth = false; AI.loaded = {}; AI.rsLoaded = {}; AI.stitch = null; AI.kbText = ''; AI.depth = 0; aiGreet(); aiRender(); } }),
         h('button', { class: 'pst-ib', html: SVG.close, onclick: function () { AI.panel.classList.remove('on'); } })]),
       AI.box, h('div', { class: 'pst-aif' }, [AI.input, AI.expBtn, AI.sendBtn])]);
-    /* 键盘弹起/收起时 visualViewport 会连续触发很多次：合并成每帧最多算一次；
-       大输入框开着时，后面的小嘎巴窗口被盖住，不用跟着改尺寸（否则整个对话列表要反复重排，就是卡的原因）；数值没变化就不动样式 */
-    var vvRaf = 0, vvLast = { b: -1, h: -1 };
-    var vvFitNow = function () {
-      var vv = P.visualViewport, kb = 0, vh = P.innerHeight;
-      if (vv) { kb = Math.max(0, P.innerHeight - vv.height - vv.offsetTop); vh = vv.height; }
-      if (AI.big) { var ot = vv ? Math.max(0, vv.offsetTop) : 0; AI.big.style.top = ot + 'px'; AI.big.style.bottom = 'auto'; AI.big.style.height = vh + 'px'; return; }
-      if (!AI.panel.classList.contains('on')) return;
-      var ph = Math.round(Math.max(180, Math.min(vh * 0.74, vh - 12)));
-      if (Math.abs(vvLast.b - kb) >= 1) { vvLast.b = kb; AI.panel.style.bottom = kb + 'px'; }
-      if (Math.abs(vvLast.h - ph) >= 1) { vvLast.h = ph; AI.panel.style.height = ph + 'px'; }
-      if (kb > 0 && AI.box) AI.box.scrollTop = AI.box.scrollHeight;
+    /* 小嘎巴窗口的高度/位置只在打开时算一次，用 top + 像素高度定死。
+       它里面的输入框其实不会唤起键盘（点了会转去大输入框），所以根本不需要跟键盘联动；
+       以前跟着 visualViewport 走，键盘收起后浏览器约 1 秒才报告最终高度，就出现"变小→突然恢复"的卡顿 */
+    var panelFit = function () {
+      var H = P.innerHeight || 700, ph = Math.round(Math.max(180, Math.min(H * 0.74, H - 12)));
+      AI.panel.style.height = ph + 'px'; AI.panel.style.top = (H - ph) + 'px'; AI.panel.style.bottom = 'auto';
     };
-    var vvFit = function () { if (vvRaf) return; vvRaf = P.requestAnimationFrame(function () { vvRaf = 0; vvFitNow(); }); };
-    if (P.visualViewport) { P.visualViewport.addEventListener('resize', vvFit); P.visualViewport.addEventListener('scroll', vvFit); }
-    P.addEventListener('resize', vvFit);
-    AI.vvFit = vvFit;
+    P.addEventListener('orientationchange', function () { setTimeout(function () { if (AI.panel && AI.panel.classList.contains('on') && !AI.big) panelFit(); }, 500); });
     AI.input.addEventListener('focus', function () { AI.input.blur(); aiBigInput(); });
     AI.input.setAttribute('inputmode', 'none');
     AI.fab = h('button', { class: 'pst-aifab', html: GABA_SVG, title: '小嘎巴（可拖动）' });
@@ -4597,7 +4585,7 @@ function pstStart() {
       var dx = e.clientX - sx, dy = e.clientY - sy; if (Math.abs(dx) + Math.abs(dy) > 8) mv = true;
       if (mv) { AI.fab.style.right = 'auto'; AI.fab.style.bottom = 'auto'; AI.fab.style.left = Math.max(4, Math.min(P.innerWidth - 54, ox + dx)) + 'px'; AI.fab.style.top = Math.max(4, Math.min(P.innerHeight - 54, oy + dy)) + 'px'; }
     });
-    AI.fab.addEventListener('pointerup', function () { if (!mv) { AI.panel.classList.add('on'); vvFitNow(); aiRender(); } });
+    AI.fab.addEventListener('pointerup', function () { if (!mv) { panelFit(); AI.panel.classList.add('on'); aiRender(); } });
     ROOT.appendChild(AI.panel); ROOT.appendChild(AI.fab);
   }
   function aiGreet() {
