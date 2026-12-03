@@ -772,7 +772,7 @@ function pstStart() {
       body.appendChild(h('button', { class: 'pst-gb', text: '重试', onclick: showSetup })); return;
     }
     if (DB.ok.length < 2) { body.innerHTML = ''; body.appendChild(h('div', { class: 'pst-err', text: '至少需要 2 个预设才能缝合（现在只读到 ' + DB.ok.length + ' 个）。' })); return; }
-    var last = lsGet('sel', {}), sel = { main: DB.ok.indexOf(last.main) >= 0 ? last.main : null, subs: (last.subs || []).filter(function (n) { return DB.ok.indexOf(n) >= 0 && n !== last.main; }).slice(0, 6) };
+    var last = lsGet('sel', {}), sel = { main: null, subs: (last.subs || []).filter(function (n) { return DB.ok.indexOf(n) >= 0; }).slice(0, 6) };   /* 每次打开入口，第一步都不预选主体预设（次体预设的上次记录仍保留） */
     var startBtn = h('button', { class: 'pst-pb dis', style: 'flex:1', text: '进入缝合' }), stage = 1;
     startBtn.onclick = function () { lsSet('sel', sel); startEdit(sel.main, sel.subs.slice(), 'stitch'); };
     function pitem(n, on, extra, fn) {
@@ -793,7 +793,7 @@ function pstStart() {
         var mainBox = h('div', { class: 'pst-plist' });
         body.appendChild(h('div', { class: 'pst-step', html: '第一步：选中主体预设<small>（需要被修改和使用的；点一下就会自动进入第二步）</small>' }));
         DB.ok.forEach(function (n) {
-          mainBox.appendChild(pitem(n, sel.main === n, '', function () { sel.main = n; sel.subs = sel.subs.filter(function (x) { return x !== n; }); stage = 2; draw(); }));
+          mainBox.appendChild(pitem(n, false, '', function () { sel.main = n; sel.subs = sel.subs.filter(function (x) { return x !== n; }); stage = 2; draw(); }));
         });
         body.appendChild(pfilter(mainBox));
         body.appendChild(mainBox);
