@@ -4544,11 +4544,11 @@ function pstStart() {
     /* 大小打开时定死，不再跟着键盘变：触屏设备只占屏幕上半部分，键盘盖不到 */
     var H0 = P.innerHeight || 700, coarse = false; try { coarse = P.matchMedia('(pointer:coarse)').matches; } catch (e) {}
     var bh = coarse ? Math.max(200, Math.min(340, Math.round(H0 * 0.5 - 28))) : 340;
-    var box = h('div', { style: 'flex:none;width:100%;height:' + bh + 'px;min-height:0;max-height:100%;background:var(--bg);border:2px solid var(--ac);border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:10px;box-sizing:border-box;box-shadow:0 10px 40px rgba(0,0,0,.6)' }, [
+    var box = h('div', { style: 'flex:none;width:100%;height:' + bh + 'px;min-height:0;max-height:none;background:var(--bg);border:2px solid var(--ac);border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:10px;box-sizing:border-box;box-shadow:0 10px 40px rgba(0,0,0,.6)' }, [
       ta, h('div', { style: 'display:flex;gap:8px;justify-content:flex-end' }, [
         h('button', { class: 'pst-gb', text: '取消', onclick: function () { close(false); } }),
         h('button', { class: 'pst-pb', text: '发送', onclick: function () { close(true); } })])]);
-    var ov = h('div', { style: 'position:fixed;left:0;right:0;top:0;bottom:0;z-index:30;background:rgba(0,0,0,.45);display:flex;align-items:flex-start;justify-content:center;padding:calc(24px + env(safe-area-inset-top)) 4% 12px;box-sizing:border-box' }, [box]);
+    var ov = h('div', { style: 'position:fixed;left:0;right:0;top:0;bottom:auto;height:' + H0 + 'px;z-index:2147483001;background:rgba(0,0,0,.45);display:flex;align-items:flex-start;justify-content:center;padding:calc(24px + env(safe-area-inset-top)) 4% 12px;box-sizing:border-box' }, [box]);
     ov.addEventListener('pointerdown', function (e) { if (e.target === ov) close(false); });
     AI.big = ov; ROOT.appendChild(ov);
     setTimeout(function () { try { ta.focus({ preventScroll: true }); ta.setSelectionRange(ta.value.length, ta.value.length); } catch (e) {} }, 50);
