@@ -3042,6 +3042,8 @@ function pstStart() {
     '#pst-root .pst-aih .tt{flex:1;font-weight:700;font-size:15px}',
     '#pst-root .pst-aim{flex:1;min-height:0;overflow-y:auto;padding:10px 12px;display:flex;flex-direction:column;gap:8px}',
     '#pst-root .aib{max-width:92%;padding:8px 11px;border-radius:12px;font-size:14px;line-height:1.55;white-space:pre-wrap;word-break:break-word}',
+    '#pst-root .aib .aicp{display:block;margin:4px 0 -2px auto;width:28px;height:24px;padding:0;border:1px solid var(--bd2);border-radius:7px;background:transparent;color:inherit;font-size:13px;line-height:22px;text-align:center;cursor:pointer;opacity:.75}',
+    '#pst-root .aib .aicp:active{opacity:1}',
     '#pst-root .aib.u{align-self:flex-end;background:var(--ac);color:var(--on)}',
     '#pst-root .aib.a{align-self:flex-start;background:var(--card);border:1px solid var(--bd)}',
     '#pst-root .aib.p{align-self:flex-start;background:var(--card2);border:1px dashed var(--bd2);font-size:13px}',
@@ -3999,13 +4001,27 @@ function pstStart() {
   /* ---------- 对话窗口 ---------- */
   function aiCanRead(it) { return (S && S.mode === 'write') || !!AI.scope[it.p.identifier]; }
   function aiScopeCount() { var n = 0; for (var k in AI.scope) if (AI.scope[k]) n++; return n; }
+  /* 小嘎巴气泡右下角的复制按钮 */
+  function aiCopyBtn(text) {
+    var bt = h('button', { class: 'aicp', title: '复制这段话', text: '📋', onclick: function () {
+      function done() { bt.textContent = '✓'; setTimeout(function () { bt.textContent = '📋'; }, 1200); }
+      function fallback() {
+        var t = D.createElement('textarea'); t.value = text; t.setAttribute('readonly', ''); t.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
+        D.body.appendChild(t); t.select(); try { t.setSelectionRange(0, text.length); } catch (e) {}
+        var ok = false; try { ok = D.execCommand('copy'); } catch (e) {} t.remove();
+        if (ok) done(); else toast('复制失败，可以长按文字手动复制');
+      }
+      try { P.navigator.clipboard.writeText(text).then(done, fallback); } catch (e) { fallback(); }
+    } });
+    return bt;
+  }
   function aiRender() {
     if (!AI.box) return;
     var b = AI.box; b.innerHTML = '';
     AI.msgs.forEach(function (m) {
       if (m.role === 'user') { if (!m.hidden) b.appendChild(h('div', { class: 'aib u', text: m.text })); }
       else if (m.role === 'assistant') {
-        if (m.text) b.appendChild(h('div', { class: 'aib a', text: m.text }));
+        if (m.text) { var ab = h('div', { class: 'aib a', text: m.text }); ab.appendChild(aiCopyBtn(m.text)); b.appendChild(ab); }
         if (m.planText) b.appendChild(h('div', { class: 'aib p', text: '准备做这几步' + (m.auto ? '（你点同意后一次做完）' : '（确认后才执行）') + '：\n' + m.planText }));
       } else if (m.undo) {
         b.appendChild(h('div', { class: 'aib s', text: m.text }));
