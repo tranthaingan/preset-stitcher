@@ -4154,15 +4154,27 @@ function pstStart() {
     var inp = h('textarea', { class: 'pst-ta', placeholder: '比如：故事推进一环扣一环的感觉', style: 'height:56px;min-height:56px;font-size:13px;flex:1 1 0;min-width:0;width:auto' });
     var ctrl = null, busy = false;
     var sendB = h('button', { class: 'pst-pb', text: '发送', style: 'flex:none;white-space:nowrap;height:40px;padding:0 16px', onclick: function () { if (busy) { try { ctrl.abort(); } catch (e) {} return; } go(); } });
-    var d = h('div', { class: 'pst-dlg' }, [h('div', { class: 'pst-dc', style: 'max-width:420px;width:calc(100% - 32px);height:min(560px,76vh);display:flex;flex-direction:column;gap:8px' }, [
+    var dh = Math.round(Math.min(560, (P.innerHeight || 700) * 0.76));   /* 高度只在打开时定一次，键盘弹出/收起不再让它忽长忽短 */
+    var d = h('div', { class: 'pst-dlg', style: 'align-items:flex-start' }, [h('div', { class: 'pst-dc', style: 'max-width:420px;width:calc(100% - 32px);height:' + dh + 'px;max-height:100%;display:flex;flex-direction:column;gap:8px' }, [
       h('div', { style: 'display:flex;align-items:center;gap:8px;flex:none' }, [h('span', { html: GABA_SVG.replace('width="42" height="42"', 'width="30" height="30"') }), h('b', { text: '小嘎巴帮你挑条目', style: 'flex:1' }),
-        h('button', { class: 'pst-ib', html: SVG.close, onclick: function () { try { if (ctrl) ctrl.abort(); } catch (e) {} d.remove(); } })]),
+        h('button', { class: 'pst-ib', html: SVG.close, onclick: function () { closeIt(); } })]),
       body, h('div', { style: 'display:flex;gap:8px;align-items:flex-end;flex:none;width:100%;box-sizing:border-box;min-width:0' }, [inp, sendB])])]);
     ROOT.appendChild(d);
+    /* 键盘弹出时，让弹窗跟着「可见区域」走（不被键盘盖住），每帧最多算一次 */
+    var vv = P.visualViewport, vraf = 0;
+    function fitNow() { if (!d.isConnected || !vv) return; d.style.top = Math.max(0, vv.offsetTop) + 'px'; d.style.bottom = 'auto'; d.style.height = Math.round(vv.height) + 'px'; }
+    function fit() { if (vraf) return; vraf = P.requestAnimationFrame(function () { vraf = 0; fitNow(); }); }
+    if (vv) { vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); fitNow(); }
+    function closeIt() {
+      try { if (ctrl) ctrl.abort(); } catch (e) {}
+      if (vv) { vv.removeEventListener('resize', fit); vv.removeEventListener('scroll', fit); }
+      d.remove();
+    }
     function nmOf(i) { return cleanName(ents[i].name) || '（未命名）'; }
     function render() {
       body.innerHTML = '';
       body.appendChild(h('div', { class: 'pst-pn', style: 'padding:0;font-size:12px', text: '你玩过「' + name + '」吗？比较喜欢、看中次体预设的什么？告诉我，我帮你从里面推荐条目。' }));
+      body.appendChild(h('div', { class: 'pst-pn', style: 'padding:0;font-size:12px', text: '如果「' + name + '」是主体预设的新版本，也可以直接告诉我：我会对比两边的条目，找出新版多出来的，你勾选后我再帮你缝进主体预设对应的位置。' }));
       st.msgs.forEach(function (m) {
         if (m.role === 'user') body.appendChild(h('div', { class: 'aib u', style: 'align-self:flex-end', text: m.text }));
         else if (m.role === 'sys') body.appendChild(h('div', { class: 'aib s', text: m.text }));
@@ -4190,8 +4202,7 @@ function pstStart() {
           if (!add.length) { m.sug.state = '一条都没勾，没缝。'; render(); return; }
           if (stitchFn(add) === false) return;
           m.sug.state = '已交给小嘎巴缝合 ' + add.length + ' 条：' + add.map(nmOf).join('、');
-          try { if (ctrl) ctrl.abort(); } catch (e) {}
-          d.remove();
+          closeIt();
         } })]));
       return box;
     }
@@ -4261,7 +4272,7 @@ function pstStart() {
       busy = false; if (d.isConnected) render();
     }
     render();
-    if (!st.msgs.length) inp.focus();
+    if (!st.msgs.length) setTimeout(function () { try { inp.focus({ preventScroll: true }); } catch (e) {} }, 300);   /* 等弹窗画完再弹键盘，不然一起动会卡 */
   }
   /* 小嘎巴气泡右下角的复制按钮 */
   function aiCopyBtn(text) {
@@ -4559,14 +4570,20 @@ function pstStart() {
         h('button', { class: 'pst-ib', text: '🗑', title: '清空对话', onclick: function () { if (AI.ctrl) AI.ctrl.abort(); AI.msgs = []; AI.queue = null; AI.auth = false; AI.loaded = {}; AI.rsLoaded = {}; AI.stitch = null; AI.kbText = ''; AI.depth = 0; aiGreet(); aiRender(); } }),
         h('button', { class: 'pst-ib', html: SVG.close, onclick: function () { AI.panel.classList.remove('on'); } })]),
       AI.box, h('div', { class: 'pst-aif' }, [AI.input, AI.expBtn, AI.sendBtn])]);
-    var vvFit = function () {
+    /* 键盘弹起/收起时 visualViewport 会连续触发很多次：合并成每帧最多算一次；
+       大输入框开着时，后面的小嘎巴窗口被盖住，不用跟着改尺寸（否则整个对话列表要反复重排，就是卡的原因）；数值没变化就不动样式 */
+    var vvRaf = 0, vvLast = { b: -1, h: -1 };
+    var vvFitNow = function () {
       var vv = P.visualViewport, kb = 0, vh = P.innerHeight;
       if (vv) { kb = Math.max(0, P.innerHeight - vv.height - vv.offsetTop); vh = vv.height; }
-      AI.panel.style.bottom = kb + 'px';
-      AI.panel.style.height = Math.max(180, Math.min(vh * 0.74, vh - 12)) + 'px';
-      if (AI.big) { var ot = vv ? Math.max(0, vv.offsetTop) : 0; AI.big.style.top = ot + 'px'; AI.big.style.bottom = 'auto'; AI.big.style.height = vh + 'px'; }
+      if (AI.big) { var ot = vv ? Math.max(0, vv.offsetTop) : 0; AI.big.style.top = ot + 'px'; AI.big.style.bottom = 'auto'; AI.big.style.height = vh + 'px'; return; }
+      if (!AI.panel.classList.contains('on')) return;
+      var ph = Math.round(Math.max(180, Math.min(vh * 0.74, vh - 12)));
+      if (Math.abs(vvLast.b - kb) >= 1) { vvLast.b = kb; AI.panel.style.bottom = kb + 'px'; }
+      if (Math.abs(vvLast.h - ph) >= 1) { vvLast.h = ph; AI.panel.style.height = ph + 'px'; }
       if (kb > 0 && AI.box) AI.box.scrollTop = AI.box.scrollHeight;
     };
+    var vvFit = function () { if (vvRaf) return; vvRaf = P.requestAnimationFrame(function () { vvRaf = 0; vvFitNow(); }); };
     if (P.visualViewport) { P.visualViewport.addEventListener('resize', vvFit); P.visualViewport.addEventListener('scroll', vvFit); }
     P.addEventListener('resize', vvFit);
     AI.vvFit = vvFit;
@@ -4580,7 +4597,7 @@ function pstStart() {
       var dx = e.clientX - sx, dy = e.clientY - sy; if (Math.abs(dx) + Math.abs(dy) > 8) mv = true;
       if (mv) { AI.fab.style.right = 'auto'; AI.fab.style.bottom = 'auto'; AI.fab.style.left = Math.max(4, Math.min(P.innerWidth - 54, ox + dx)) + 'px'; AI.fab.style.top = Math.max(4, Math.min(P.innerHeight - 54, oy + dy)) + 'px'; }
     });
-    AI.fab.addEventListener('pointerup', function () { if (!mv) { AI.panel.classList.add('on'); aiRender(); } });
+    AI.fab.addEventListener('pointerup', function () { if (!mv) { AI.panel.classList.add('on'); vvFitNow(); aiRender(); } });
     ROOT.appendChild(AI.panel); ROOT.appendChild(AI.fab);
   }
   function aiGreet() {
