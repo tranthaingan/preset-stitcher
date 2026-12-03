@@ -3005,12 +3005,12 @@ function pstStart() {
     '{"op":"edit_regex","rid":"R1","patches":[{"field":"replace","old":"原文里要改的那一小段（逐字照抄，要能唯一定位）","new":"改成的内容"}],"why":""}  片段式修改：field 是 find 或 replace。缝缝器会复制原版、套用这些片段改动，生成副本。',
     '{"op":"edit_script","sid":"S1","patches":[{"old":"原代码里要改的那一小段（逐字照抄，要能唯一定位）","new":"改成的内容"}],"why":""}',
     '改正则和脚本时，以原版为基础只改需要改的地方：长的一律用 patches，只写要改的片段，不要输出完整全文；old 必须逐字照抄原文、在原文里只出现一次（不够唯一就多带几行上下文）。很短的也可以直接给完整的 find / replace / content。',
-    '改已有的正则或脚本时：缝缝器会在原版正下方新建一个同名副本，把修改写进副本，副本默认关闭、带 AI 标记，原版不动；你自己建的副本（标「AI副本」的）再改会直接改副本本身。',
+    '改已有的正则或脚本时：缝缝器会在原版正下方新建一个加编号的副本，把修改写进副本，副本默认关闭、带 AI 标记，原版不动；你自己建的副本（标「AI副本」的）再改会直接改副本本身。',
     '你只能操作预设本身（条目、正则、脚本）。设置界面里的任何选项、变量模板、API 配置、条目的屏蔽（🚫）按钮，你都没有权限，也不要提议去改。',
     '操作单仍放在回复最后的 <ops>…</ops> 里，内容很长时也要保证 JSON 完整。'
   ].join('\n');
   var AI_SYS_COPY = [
-    '【改写条目 = 新建副本】rewrite 不会覆盖原条目：缝缝器会在原条目正下方新建一个同名副本，把新内容写进副本，副本默认关闭、带 AI 标记，原条目保持不动，用户测试后自己决定启用哪个。所以 rewrite 时写出副本的完整内容即可。你自己建的副本（目录里标「AI副本」的）再改写会直接改副本本身。写预设模式下，内容为空的条目和这一批里刚新增的条目，改写会直接改它本身。'
+    '【改写条目 = 新建副本】rewrite 不会覆盖原条目：缝缝器会在原条目正下方新建一个加编号的副本，把新内容写进副本，副本默认关闭、带 AI 标记，原条目保持不动，用户测试后自己决定启用哪个。所以 rewrite 时写出副本的完整内容即可。你自己建的副本（目录里标「AI副本」的）再改写会直接改副本本身。写预设模式下，内容为空的条目和这一批里刚新增的条目，改写会直接改它本身。'
   ].join('\n');
   var AI_SYS_EDIT_RS = [
     '【正则和脚本】目录后面附有这个预设现有的正则 R1、R2… 和脚本 S1、S2…，你可以查看，也可以新建：',
@@ -3022,7 +3022,7 @@ function pstStart() {
     '{"op":"edit_regex","rid":"R1","patches":[{"field":"replace","old":"原文里要改的那一小段（逐字照抄，要能唯一定位）","new":"改成的内容"}],"why":""}  片段式修改：field 是 find 或 replace。缝缝器会复制原版、套用这些片段改动，生成副本。',
     '{"op":"edit_script","sid":"S1","patches":[{"old":"原代码里要改的那一小段（逐字照抄，要能唯一定位）","new":"改成的内容"}],"why":""}',
     '改正则和脚本时，以原版为基础只改需要改的地方：长的一律用 patches，只写要改的片段，不要输出完整全文；old 必须逐字照抄原文、在原文里只出现一次（不够唯一就多带几行上下文）。很短的也可以直接给完整的 find / replace / content。',
-    '规则：你不能删除、也不能直接改动原有的正则和脚本。用 edit_regex / edit_script 时，缝缝器会在原版正下方新建一个同名副本，把你的修改写进副本，副本默认关闭、带 AI 标记，原版不动；用户测试后自己决定启用哪个。没有 delete_regex / delete_script。你自己建的副本（标「AI副本」的）再 edit 会直接改副本本身。',
+    '规则：你不能删除、也不能直接改动原有的正则和脚本。用 edit_regex / edit_script 时，缝缝器会在原版正下方新建一个加编号的副本，把你的修改写进副本，副本默认关闭、带 AI 标记，原版不动；用户测试后自己决定启用哪个。没有 delete_regex / delete_script。你自己建的副本（标「AI副本」的）再 edit 会直接改副本本身。',
     '用户让你改某个正则或脚本时，直接给 edit_regex / edit_script 操作单，不要把改好的内容贴出来让用户自己去替换。'
   ].join('\n');
   var AI_SYS_KB = [
@@ -3030,16 +3030,7 @@ function pstStart() {
     '{"op":"search_kb","keywords":["变量","宏"],"why":""}  keywords 写 1 到 6 个最相关的关键词，系统会按世界书规则匹配，并把资料发还给你',
     '规则：1）用户只是闲聊、吐槽、问你本人的事，或者问题你很有把握时，直接回复，不要检索、不要读条目、不要给操作单。2）用户问预设写法、变量、结构之类的问题，先检索再答。3）要动手改写或新增条目内容、写正则脚本之前，先单独给一个只含 search_kb（需要看正文时再加 request_read）的操作单，等资料回来后再给改动操作单；只是移动、开关、重命名这类不涉及写法的小操作不用查。4）检索和读取的这一轮不要同时给改动操作。'
   ].join('\n');
-  var GABA_SVG = '<svg viewBox="5 4 54 54" width="42" height="42" aria-hidden="true">' +
-    '<path d="M32 22 C31 13 35 6 42 7 C48 8 48 15 43 16 C39 17 38 12 41 11.5" fill="none" stroke="#2f9e4c" stroke-width="3.2" stroke-linecap="round"/>' +
-    '<ellipse cx="26" cy="15" rx="4.2" ry="2.3" fill="#4cc463" transform="rotate(30 26 15)"/><path d="M31 19 L27 16" stroke="#2f9e4c" stroke-width="2" stroke-linecap="round"/>' +
-    '<path d="M8 44 C8 30 19 21 32 21 C45 21 56 30 56 44 C56 53 46 57 32 57 C18 57 8 53 8 44 Z" fill="#d9c8f5" stroke="#2a2233" stroke-width="2.2"/>' +
-    '<path d="M16 34.5 L26 37" stroke="#2a2233" stroke-width="2.4" stroke-linecap="round"/><path d="M48 34.5 L38 37" stroke="#2a2233" stroke-width="2.4" stroke-linecap="round"/>' +
-    '<ellipse cx="22" cy="43" rx="3.6" ry="4.4" fill="#2a2233"/><ellipse cx="42" cy="43" rx="3.6" ry="4.4" fill="#2a2233"/>' +
-    '<circle cx="23.2" cy="41.4" r="1.4" fill="#fff"/><circle cx="43.2" cy="41.4" r="1.4" fill="#fff"/>' +
-    '<ellipse cx="14.5" cy="50" rx="3.6" ry="2.2" fill="#ff9db0" opacity=".85"/><ellipse cx="49.5" cy="50" rx="3.6" ry="2.2" fill="#ff9db0" opacity=".85"/>' +
-    '<path d="M29 51.5 Q32 49.5 35 51.5" fill="none" stroke="#2a2233" stroke-width="2.2" stroke-linecap="round"/>' +
-    '<path d="M50 26 l3 -3 M53 29 l4 -1" stroke="#ff6b81" stroke-width="2" stroke-linecap="round"/></svg>';
+  var GABA_SVG = '<svg viewBox="2 2 60 60" width="42" height="42" aria-hidden="true"><defs><radialGradient id="gbB" cx=".38" cy=".3" r=".8"><stop offset="0" stop-color="#ece2ff"/><stop offset=".55" stop-color="#cdb8f3"/><stop offset="1" stop-color="#b49ae6"/></radialGradient><linearGradient id="gbE" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1e2257"/><stop offset=".6" stop-color="#3b3f94"/><stop offset="1" stop-color="#8f8ae6"/></linearGradient></defs><path d="M31.5 15 C30 9 33 4 38.5 4.5 C35.5 6 34.5 9 35 13 Z" fill="#c9b3f2" stroke="#7d6a9e" stroke-width=".8"/><path d="M34.5 13 C36 10.5 39 10 40.5 11 C38.5 11.5 36.5 12.5 35.5 14.5 Z" fill="#c9b3f2" stroke="#7d6a9e" stroke-width=".7"/><ellipse cx="25" cy="58.5" rx="4" ry="2.6" fill="#c3aaf0" stroke="#7d6a9e" stroke-width=".8"/><ellipse cx="39" cy="58.5" rx="4" ry="2.6" fill="#c3aaf0" stroke="#7d6a9e" stroke-width=".8"/><path d="M32 13 C46 13 54 22.5 54 33 C54 39 51.5 43 49.5 45 C52 48.5 51.5 54 47.5 57 C42 60 22 60 16.5 57 C12.5 54 12 48.5 14.5 45 C12.5 43 10 39 10 33 C10 22.5 18 13 32 13 Z" fill="url(#gbB)" stroke="#7d6a9e" stroke-width="1"/><ellipse cx="13.5" cy="50.5" rx="2.6" ry="3.4" fill="#c9b3f2" stroke="#7d6a9e" stroke-width=".8"/><ellipse cx="50.5" cy="50.5" rx="2.6" ry="3.4" fill="#c9b3f2" stroke="#7d6a9e" stroke-width=".8"/><ellipse cx="21.5" cy="20" rx="4.2" ry="1.8" fill="#fff" opacity=".7" transform="rotate(-30 21.5 20)"/><ellipse cx="18.5" cy="38.8" rx="3.6" ry="2" fill="#ffb3c4" opacity=".7"/><ellipse cx="45.5" cy="38.8" rx="3.6" ry="2" fill="#ffb3c4" opacity=".7"/><path d="M16.8 39.8 l1-1.8 M18.6 39.8 l1-1.8 M20.4 39.8 l1-1.8 M43.8 39.8 l1-1.8 M45.6 39.8 l1-1.8 M47.4 39.8 l1-1.8" stroke="#f08aa3" stroke-width=".45" stroke-linecap="round"/><ellipse cx="24.5" cy="32.5" rx="5" ry="5.8" fill="url(#gbE)"/><ellipse cx="39.5" cy="32.5" rx="5" ry="5.8" fill="url(#gbE)"/><path d="M19.2 30 Q20.5 26 25 26.3 Q28.5 26.6 29.6 29.5" fill="none" stroke="#4a2c3c" stroke-width="1.1" stroke-linecap="round"/><path d="M44.8 30 Q43.5 26 39 26.3 Q35.5 26.6 34.4 29.5" fill="none" stroke="#4a2c3c" stroke-width="1.1" stroke-linecap="round"/><circle cx="26.3" cy="30" r="1.9" fill="#fff"/><circle cx="41.3" cy="30" r="1.9" fill="#fff"/><circle cx="22.6" cy="35.4" r=".9" fill="#fff" opacity=".9"/><circle cx="37.6" cy="35.4" r=".9" fill="#fff" opacity=".9"/><path d="M25.8 34.6 l.35.8 .8.35 -.8.35 -.35.8 -.35-.8 -.8-.35 .8-.35z M40.8 34.6 l.35.8 .8.35 -.8.35 -.35.8 -.35-.8 -.8-.35 .8-.35z" fill="#ffe680"/><path d="M20.5 23.6 Q23.5 23.4 26.5 25 M43.5 23.6 Q40.5 23.4 37.5 25" fill="none" stroke="#8a6478" stroke-width=".9" stroke-linecap="round"/><path d="M30.6 40.2 Q32 38.6 33.4 40.2 Q33.3 42.2 32 42.2 Q30.7 42.2 30.6 40.2 Z" fill="#ffadbd" stroke="#d07b92" stroke-width=".45"/><ellipse cx="32" cy="41.4" rx=".9" ry=".55" fill="#f27f9a"/><path d="M14.5 44.2 C21 47 27 47.4 32 47.4 L32 51.6 C26 51.6 20 50.8 14.2 48.4 Z" fill="#f59547" stroke="#c2682a" stroke-width=".5"/><path d="M32 47.4 C38 47.4 44 47 49.6 44.2 L49.8 48.4 C44 50.8 38 51.6 32 51.6 Z" fill="#4677cf" stroke="#2c5199" stroke-width=".5"/><path d="M43.5 49.6 L48 49 L50.5 57.5 L45.5 58 Z" fill="#4677cf" stroke="#2c5199" stroke-width=".5"/><path d="M46 58 v1.4 M47.6 57.8 v1.4 M49.2 57.6 v1.4" stroke="#2c5199" stroke-width=".6" stroke-linecap="round"/><path d="M29.5 47.6 L31.8 52.6 L34.5 47.6" fill="none" stroke="#c4c8cf" stroke-width=".5"/><path d="M31.8 53 c-1-.6-2.6-.2-2.4 1.4 .2 1.6 1.4 2.4 2.4 2 1 .4 2.2-.4 2.4-2 .2-1.6-1.4-2-2.4-1.4z" fill="#eef0f3" stroke="#9aa0aa" stroke-width=".45"/><path d="M31.8 53 l.7-1" stroke="#9aa0aa" stroke-width=".5"/><path d="M8.5 13.5 c-1.4-2 -4.6-.6 -3.2 1.9 L8.5 19 l3.2-3.6 c1.4-2.5-1.8-3.9-3.2-1.9z" fill="#ff9db6"/><path d="M53.3 9 Q53.7 12.4 50.3 12.7 M56.2 9 Q55.8 12.4 59.2 12.7 M53.3 18.6 Q53.7 15.2 50.3 14.9 M56.2 18.6 Q55.8 15.2 59.2 14.9" fill="none" stroke="#ff6b80" stroke-width="1.3" stroke-linecap="round"/></svg>';
   var AI_CSS = [
     '#pst-root .pst-aifab{position:absolute;right:14px;bottom:calc(96px + env(safe-area-inset-bottom));width:46px;height:46px;border-radius:50%;background:#fff4c2 !important;background-image:none !important;color:#2a2233;font-size:24px;display:none;align-items:center;justify-content:center;border:2px solid #ffffff !important;box-shadow:0 0 0 2px #ff7a59,0 0 0 3px #fff,0 4px 14px rgba(0,0,0,.55) !important;z-index:5;touch-action:none;padding:0;opacity:1 !important;filter:none !important;overflow:visible}',
     '#pst-root .pst-aifab svg{display:block;pointer-events:none}',
@@ -3794,7 +3785,7 @@ function pstStart() {
       if (it.p.marker) r.err = '系统占位条目没有可改的正文';
       else if (old.trim() && !aiShown(it)) r.err = aiCanRead(it) ? '这条还没读取全文，不能改写。请先用 request_read 读取它。' : '这条没有授权读取全文，不能改写。请先在「读取范围」里勾选它。';
       else if (!r.after.trim()) r.err = '改写内容是空的';
-      r.warn = aiLost(old, r.after); r.text = aiCopyMode(it) ? '在 ' + aiNm(it) + ' 正下方新建同名副本并改写（原条目不动，副本默认关闭）' : '改写 ' + aiNm(it) + ' 的内容'; r.pv = 'diff';
+      r.warn = aiLost(old, r.after); r.text = aiCopyMode(it) ? '在 ' + aiNm(it) + ' 正下方新建加编号的副本并改写（原条目不动，副本默认关闭）' : '改写 ' + aiNm(it) + ' 的内容'; r.pv = 'diff';
     } else if (op.op === 'rename') {
       r.text = '重命名 ' + aiNm(it) + ' → 「' + (cleanName(op.name) || '') + '」'; if (!cleanName(op.name)) r.err = '新标题是空的';
     } else if (op.op === 'toggle') { r.text = (op.enabled ? '开启 ' : '关闭 ') + aiNm(it);
@@ -3835,11 +3826,12 @@ function pstStart() {
     if (op.op === 'rewrite' && aiCopyMode(it)) {
       pushUndo();
       var cp = clone(it.p); cp.identifier = uuid(); cp.content = pl.after;
+      cp.name = aiNumName(it.p.name || '', S.used.concat(S.unused).map(function (x) { return String(x.p.name || ''); }));
       var cn = { p: cp, en: false, seq: S.seq++, meta: it.meta ? clone(it.meta) : null, g: it.g || null, ai: 'gcopy' }; if (cn.meta) cn.meta.identifier = cp.identifier;
       var lst = S.used.indexOf(it) >= 0 ? S.used : S.unused; lst.splice(lst.indexOf(it) + 1, 0, cn);
       AI.scope[cp.identifier] = true; AI.loaded[cp.identifier] = true;
       S.groupsTouched = true; markDirty(); render(); flash(cp.identifier);
-      return '已在 ' + aiNm(it) + ' 正下方新建同名副本并写入改写内容（原条目没动，副本已关闭）。位置：' + aiLocOf(cn);
+      return '已在 ' + aiNm(it) + ' 正下方新建加编号的副本并写入改写内容（原条目没动，副本已关闭）。位置：' + aiLocOf(cn);
     }
     var delLoc = op.op === 'delete' ? aiLocOf(it) : '';
     pushUndo();
@@ -3852,6 +3844,8 @@ function pstStart() {
     markDirty(); render(); if (op.op !== 'delete') flash(it.p.identifier);
     return '已执行：' + pl.text + (op.op === 'delete' ? '。原来在：' + delLoc : '。位置：' + aiLocOf(it));
   }
+  /* 小嘎巴建的副本：原名后面加数字编号（1、2、3…，跟已有的不重名） */
+  function aiNumName(base, names) { var n = 1; while (names.indexOf(base + n) >= 0) n++; return base + n; }
   /* 非写预设模式：改写条目要新建副本（小嘎巴自己建的副本除外） */
   function aiCopyMode(it) {
     if (!S || it.ai === 'gcopy') return false;
@@ -3882,7 +3876,7 @@ function pstStart() {
     if (!o) { r.text = '（无效操作：' + op.op + '）'; r.err = '找不到这个' + kind + '（' + (isRx ? op.rid : op.sid) + '）'; return r; }
     r.rs = o; var cur = isRx ? rxName(o) : scName(o);
     if (/^delete_/.test(op.op)) { r.text = '删除' + kind + '「' + cur + '」'; r.danger = true; return r; }
-    r.text = aiRsCopyMode(o) ? '在' + kind + '「' + cur + '」正下方新建同名副本并修改' + (nm && nm !== cur ? '（副本名「' + nm + '」）' : '') + '（原版不动，副本默认关闭）' : '修改' + kind + '「' + cur + '」' + (nm && nm !== cur ? ' → 「' + nm + '」' : '');
+    r.text = aiRsCopyMode(o) ? '在' + kind + '「' + cur + '」正下方新建加编号的副本并修改（原版不动，副本默认关闭）' : '修改' + kind + '「' + cur + '」' + (nm && nm !== cur ? ' → 「' + nm + '」' : '');
     if (Array.isArray(op.patches) && op.patches.length) {
       var pt = aiApplyPatches(o, isRx, op.patches);
       if (pt.err) r.err = pt.err; else r.patched = pt.out;
@@ -3926,13 +3920,15 @@ function pstStart() {
       var asCopy = aiRsCopyMode(o);
       if (asCopy) {
         var orig = o; o = clone(orig); o.id = uuid();
+        var cpName = aiNumName(isRx ? (orig.scriptName || orig.script_name || orig.name || '') : (orig.name || ''), arr.map(function (x) { return String(isRx ? (x.scriptName || x.script_name || x.name || '') : (x.name || '')); }));
+        if (isRx) { o.scriptName = cpName; if ('script_name' in o) o.script_name = cpName; } else o.name = cpName;
         if (isRx) rxSet(o, false); else o.enabled = false;
         arr.splice(arr.indexOf(orig) + 1, 0, o);
         AI.rsMark = AI.rsMark || {}; AI.rsMark[o.id] = 'copy';
         AI.rsLoaded = AI.rsLoaded || {}; if (AI.rsLoaded[orig.id]) AI.rsLoaded[o.id] = true;
       }
       if (!asCopy) { AI.rsMark = AI.rsMark || {}; if (!AI.rsMark[o.id]) AI.rsMark[o.id] = 'mod'; }
-      if (nm) { if (isRx) o.scriptName = nm; else o.name = nm; }
+      if (nm && !asCopy) { if (isRx) o.scriptName = nm; else o.name = nm; }
       if (pl.patched) { for (var pk in pl.patched) o[pk] = pl.patched[pk]; }
       if (isRx) {
         if (!pl.patched) { if (op.find != null) o.findRegex = String(op.find); if (op.replace != null) o.replaceString = String(op.replace); }
@@ -3944,7 +3940,7 @@ function pstStart() {
     S.rsTouched = true; markDirty(); render();
     if (o && o.id) { var row = UI.list.querySelector('.pst-rc[data-id="' + o.id + '"]'); if (row) row.classList.add('flash'); }
     if (rsDelLoc) return '已执行：' + pl.text + '。原来在：' + rsDelLoc;
-    if (o && arr.indexOf(o) >= 0) return (asCopy ? '已在' + (isRx ? '正则' : '脚本') + '「' + (isRx ? rxName(pl.rs) : scName(pl.rs)) + '」正下方新建同名副本并写入修改（原版没动，副本已关闭）' : '已执行：' + pl.text) + '。位置：' + aiRsLocOf(isRx, o);
+    if (o && arr.indexOf(o) >= 0) return (asCopy ? '已在' + (isRx ? '正则' : '脚本') + '「' + (isRx ? rxName(pl.rs) : scName(pl.rs)) + '」正下方新建加编号的副本并写入修改（原版没动，副本已关闭）' : '已执行：' + pl.text) + '。位置：' + aiRsLocOf(isRx, o);
     return '已执行：' + pl.text;
   }
   /* 授权后一次执行完剩下的所有步骤：每一步各记一步撤销，另外整批可以一键撤销 */
@@ -4311,8 +4307,8 @@ function pstStart() {
   function aiGreet() {
     var wr = S && S.mode === 'write';
     AI.msgs.unshift({ role: 'sys', text: wr
-      ? '哼，小嘎巴来了。别误会，不是特意来帮你的。\n\n【我能干什么】（写预设界面，权限最高）\n• 写：你说要什么条目，我就写；也能从头生成一整套完整预设\n• 改：改写已有内容时在原条目正下方新建同名副本来改（默认关闭、带 AI 标记，原条目不动）；也能重命名、改身份（system/user/assistant）、开关条目\n• 排：合理排序、移动条目\n• 增删：新增条目、删除你点名的条目\n• 正则和脚本：自动新建、取名字、填好内容；改的时候参考原版，在原版正下方新建同名副本（默认关闭、带 AI 标记），原版不动；也能删\n• 答疑：预设怎么写、变量怎么用，都可以问（会参考你选的世界书知识库）\n\n【规矩】\n• 所有条目内容我都看得到，被你 🚫 屏蔽的只能看标题\n• 设置界面、🚫 屏蔽按钮我碰不了\n• 你说了要干嘛，我先列清单，你点一次同意我就一口气做完（可在 AI 设置里改成逐步确认）\n• 改错了：顶部 ↶ 一步步撤，对话里还有「撤销这一批」\n\n……说吧，想让我干嘛？'
-      : '哼，小嘎巴来了。别误会，不是特意来帮你的。\n\n【我能干什么】\n• 读：默认只看条目目录；你在「📎 读取范围」里勾选的条目，是授权我读取，我需要看正文时才会去读，不会每次都全读\n• 改：改写条目内容（在原条目正下方新建同名副本来改，副本默认关闭、带 AI 标记，原条目不动）、重命名、移动位置、开关、改身份\n• 荐：告诉你缝进来的条目放哪里合适，说清理由\n• 增删：新增、删除条目（删除要你明确说）\n• 答疑：预设写法、变量怎么用（会参考你选的世界书知识库）\n• 正则和脚本：能看、能新建；改的时候在原版正下方新建同名副本（默认关闭、带 AI 标记），原版不动，也不会删\n• 想让我写整套预设？去「✍️ 写预设」界面\n\n【规矩】\n• 动手前我先把要做的事列出来，弹窗让你确认一次；你同意后整批执行，中间不再问\n• 改错了顶部 ↶ 能撤销\n\n……才不是怕你怪我，问吧。' });
+      ? '哼，小嘎巴来了。别误会，不是特意来帮你的。\n\n【我能干什么】（写预设界面，权限最高）\n• 写：你说要什么条目，我就写；也能从头生成一整套完整预设\n• 改：改写已有内容时在原条目正下方新建加编号的副本来改（默认关闭、带 AI 标记，原条目不动）；也能重命名、改身份（system/user/assistant）、开关条目\n• 排：合理排序、移动条目\n• 增删：新增条目、删除你点名的条目\n• 正则和脚本：自动新建、取名字、填好内容；改的时候参考原版，在原版正下方新建加编号的副本（默认关闭、带 AI 标记），原版不动；也能删\n• 答疑：预设怎么写、变量怎么用，都可以问（会参考你选的世界书知识库）\n\n【规矩】\n• 所有条目内容我都看得到，被你 🚫 屏蔽的只能看标题\n• 设置界面、🚫 屏蔽按钮我碰不了\n• 你说了要干嘛，我先列清单，你点一次同意我就一口气做完（可在 AI 设置里改成逐步确认）\n• 改错了：顶部 ↶ 一步步撤，对话里还有「撤销这一批」\n\n……说吧，想让我干嘛？'
+      : '哼，小嘎巴来了。别误会，不是特意来帮你的。\n\n【我能干什么】\n• 读：默认只看条目目录；你在「📎 读取范围」里勾选的条目，是授权我读取，我需要看正文时才会去读，不会每次都全读\n• 改：改写条目内容（在原条目正下方新建加编号的副本来改，副本默认关闭、带 AI 标记，原条目不动）、重命名、移动位置、开关、改身份\n• 荐：告诉你缝进来的条目放哪里合适，说清理由\n• 增删：新增、删除条目（删除要你明确说）\n• 答疑：预设写法、变量怎么用（会参考你选的世界书知识库）\n• 正则和脚本：能看、能新建；改的时候在原版正下方新建加编号的副本（默认关闭、带 AI 标记），原版不动，也不会删\n• 想让我写整套预设？去「✍️ 写预设」界面\n\n【规矩】\n• 动手前我先把要做的事列出来，弹窗让你确认一次；你同意后整批执行，中间不再问\n• 改错了顶部 ↶ 能撤销\n\n……才不是怕你怪我，问吧。' });
   }
   function aiReset() {
     if (AI.ctrl) { try { AI.ctrl.abort(); } catch (e) {} }
