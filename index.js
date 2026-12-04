@@ -4777,6 +4777,18 @@ function pstToast(kind, msg) { try { if (window.toastr && toastr[kind]) { toastr
 function pstStatus(html) { const el = document.getElementById('pst_upd_status'); if (el) el.innerHTML = html; }
 function pstEsc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 
+/* 有新版本时，在扩展面板里「🧵 缝缝器」标题右边显示红色 NEW；面板还没画出来时先记着，画出来再补上 */
+let PST_NEW = false;
+function pstBadge(on) {
+  PST_NEW = !!on;
+  const b = document.querySelector('.pst-ext-settings .inline-drawer-header b'); if (!b) return;
+  let sp = document.getElementById('pst_new_badge');
+  if (on && !sp) {
+    sp = document.createElement('span'); sp.id = 'pst_new_badge'; sp.textContent = 'NEW';
+    sp.style.cssText = 'margin-left:8px;padding:1px 7px;border-radius:9px;background:#e5484d;color:#fff;font-size:11px;font-weight:700;vertical-align:middle';
+    b.appendChild(sp);
+  } else if (!on && sp) sp.remove();
+}
 async function pstCheck(quiet) {
   const m = await pstManifest();
   if (!quiet) pstStatus('正在检测更新…');
@@ -4784,8 +4796,8 @@ async function pstCheck(quiet) {
     const info = await pstApi('/api/extensions/version');
     if (info && info.remoteUrl) PST_REMOTE = info.remoteUrl;
     const cur = 'v' + (m.version || '?') + (info.currentCommitHash ? '（' + String(info.currentCommitHash).slice(0, 7) + '）' : '');
-    if (info.isUpToDate) { pstStatus('当前版本 ' + pstEsc(cur) + ' · <b>已是最新</b>'); if (!quiet) pstToast('success', '已经是最新版本'); }
-    else { pstStatus('当前版本 ' + pstEsc(cur) + ' · <b style="color:var(--warning,#e6a23c)">有新版本</b>，点「更新」安装'); if (!quiet) pstToast('info', '发现新版本'); }
+    if (info.isUpToDate) { pstBadge(false); pstStatus('当前版本 ' + pstEsc(cur) + ' · <b>已是最新</b>'); if (!quiet) pstToast('success', '已经是最新版本'); }
+    else { pstBadge(true); pstStatus('当前版本 ' + pstEsc(cur) + ' · <b style="color:var(--warning,#e6a23c)">有新版本</b>，点「更新」安装'); if (!quiet) pstToast('info', '发现新版本'); }
     return info;
   } catch (e) {
     pstStatus('检测失败：' + pstEsc(e && e.message ? e.message : e));
@@ -4799,7 +4811,7 @@ async function pstUpdate(quiet) {
   try {
     const r = await pstApi('/api/extensions/update');
     if (r && r.isUpToDate) { pstStatus('已经是最新版本，不需要更新'); if (!quiet) pstToast('success', '已经是最新版本'); return true; }
-    PST_MANIFEST = null;
+    PST_MANIFEST = null; pstBadge(false);
     pstStatus('<b>更新成功</b>' + (r && r.shortCommitHash ? '（' + pstEsc(r.shortCommitHash) + '）' : '') + '，刷新页面后生效。 <button type="button" class="menu_button" id="pst_upd_reload" style="display:inline-flex;margin:4px 0">立即刷新</button>');
     const rb = document.getElementById('pst_upd_reload'); if (rb) rb.addEventListener('click', function () { location.reload(); });
     pstToast('success', '缝缝器已更新，刷新页面后生效');
@@ -4886,7 +4898,14 @@ async function pstAutoUpdate() {
   const skip = function () { pstSettings().skipSha = key; pstSave(); pstToast('info', '这一版不再提示；以后作者再发新版还会提醒。'); };
   if (st.autoUpdate) {
     const ok = await pstUpdate(true);
-    if (!ok || !st.notify || st.skipSha === key) return;
+    if (!ok) {
+      if (st.notify && st.skipSha !== key) pstPopup('🧵 缝缝器有新版本，但自动更新没成功', '检测到作者发布了新版本，自动更新失败了（可能是网络问题，或者这台设备上的缝缝器文件被改动过）。你可以点「手动更新」再试一次；还不行的话，到扩展面板里删除缝缝器再重新安装。' + notes, [
+        { text: '手动更新', primary: true, onClick: async function () { if (await pstUpdate(false)) pstPopup('🧵 更新完成', '刷新页面后生效。', [{ text: '立即刷新', primary: true, onClick: function () { location.reload(); } }, { text: '稍后' }]); } },
+        { text: '以后再说', onClick: function () {} },
+        { text: '不再提示', onClick: skip }]);
+      return;
+    }
+    if (!st.notify || st.skipSha === key) return;
     pstPopup('🧵 缝缝器已更新到新版本', '新版本已经装好，刷新页面后生效。' + notes, [
       { text: '立即刷新', primary: true, onClick: function () { location.reload(); } },
       { text: '稍后', onClick: function () {} },
@@ -5190,7 +5209,7 @@ function pstAddPanel() {
         '<div class="pst-ext-note">AI 小助手（AI帮填 / AI推荐缝合）的开关、API 连接、提示词，都在缝缝器界面顶部的 ⚙️ 设置里。</div>' +
       '</div>' +
     '</div>';
-  host.appendChild(wrap);
+  host.appendChild(wrap); pstBadge(PST_NEW);
   wrap.querySelector('#pst_ext_enabled').addEventListener('change', function () { pstSetEnabled(this.checked); });
   wrap.querySelector('#pst_ext_notify').addEventListener('change', function () { pstSettings().notify = this.checked; if (this.checked) pstSettings().skipSha = ''; pstSave(); });
   wrap.querySelector('#pst_ext_auto').addEventListener('change', function () { pstSettings().autoUpdate = this.checked; pstSave(); if (this.checked) pstAutoUpdate(); });
