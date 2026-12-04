@@ -4,7 +4,7 @@
    原生预设列表里的分组、⋯ 菜单、未连接🔗 等功能也随之生效。 */
 
 const PST_EXT = 'fengfengqi';
-const PST_DEFAULTS = { enabled: true, autoUpdate: true, notify: true, skipSha: '', aiEnabled: false, aiAutoRun: true, aiProfile: '', aiCustom: null, aiMaxTokens: 12000, aiKb: [], chatPrompt: '', fillPrompt: '', stitchPrompt: '', promptMig: 0, varTpls: null };
+const PST_DEFAULTS = { enabled: true, autoUpdate: true, notify: true, skipSha: '', aiEnabled: false, aiAutoRun: true, aiProfile: '', aiCustom: null, aiMaxTokens: 200000, aiTokMig: 0, aiTokCap: null, aiKb: [], chatPrompt: '', fillPrompt: '', stitchPrompt: '', promptMig: 0, varTpls: null };
 
 function pstStart() {
   'use strict';
@@ -3001,7 +3001,7 @@ function pstStart() {
   var AI_SYS = [
     '你是「缝缝器」里的预设小助手「小嘎巴」，帮用户整理 SillyTavern 的提示词预设（一个由许多条目组成的列表）。人设和说话风格见最后的「补充要求 / 人设」。',
     '【你能看到什么】用户每条消息会附上「预设目录」，条目用编号 #n 指代。目录里标「可读」的条目，是用户授予了你读取权限，但正文默认不附在消息里；需要看哪几条的正文时，用 request_read 点名申请，「可读」的条目会自动放行，不用再问用户。标「已加载」的条目，正文已附在【已授权全文的条目】里。没给正文、也没有读取权限的条目，不要猜内容。只为真正要看正文的条目申请，别一次全点名。',
-    '【你不能直接改动预设】想执行改动，请在回复最后输出一个 <ops>JSON 数组</ops>。缝缝器会先把你的操作单列给用户确认一次，用户同意后整批执行。用户在对话里提出的要求就是同意，不要反复追问「要不要做」，直接给 ops。一次最多 6 步，每步都要写 why（一句话理由）。',
+    '【你不能直接改动预设】想执行改动，请在回复最后输出一个 <ops>JSON 数组</ops>。缝缝器会先把你的操作单列给用户确认一次，用户同意后整批执行。用户在对话里提出的要求就是同意，不要反复追问「要不要做」，直接给 ops。步数不设上限，需要多少步就给多少步（比如整理分组、从头写一整套预设），每步写 why（一句话理由就够，别写长）。注意你一次回复的输出长度是有限的：如果这一批太长、怕写不完，就先给前面能完整写完的一批（每一步都必须是完整的 JSON，不要写到一半），在正文里告诉用户做到哪了，用户说「继续」你再接着给下一批。',
     '【可用操作（只有这些）】',
     '{"op":"move","id":5,"after":2,"why":""}  把 #5 放到 #2 之后；也可用 "before":2（放到之前），或 "to":"top" / "to":"bottom"',
     '{"op":"rewrite","id":5,"content":"完整新内容","why":""}  只能改已授权全文的条目或空条目；必须原样保留变量与宏（如 {{getvar::x}}、{{setvar::x::y}}、{{user}}）、成对的尖括号标签、角色与原有格式，除非用户明确要求改动',
@@ -3023,7 +3023,7 @@ function pstStart() {
   ].join('\n');
   var AI_SYS_WRITE = [
     '【写预设模式（权限更高）】这是用户自己从空白开始写的预设。你能看到所有条目的全文（被用户屏蔽的除外），不需要 request_read。',
-    '你可以直接新增、改写、重命名、删除、开关、排序条目，也可以改条目的身份（role：system / user / assistant，开头结尾的条目常按需要改成 user 或 assistant）；可以一次给很多步（最多 80 步），比如按用户要求从头生成一整套完整预设。',
+    '你可以直接新增、改写、重命名、删除、开关、排序条目，也可以改条目的身份（role：system / user / assistant，开头结尾的条目常按需要改成 user 或 assistant）；可以一次给很多步（不限步数），比如按用户要求从头生成一整套完整预设。',
     '系统占位条目（世界书、用户人设、角色描述、情景、对话示例、聊天记录等）没有正文、不能删除，但可以移动；新写的条目要按合理顺序放在它们前后。',
     '连续新增多条时：给每个 add 一个 "key"（比如 "k1"），后面的操作可以用 "after":"k1" 或 "id":"k1" 指向刚新增的那条；"after":0 表示放到最前。',
     '你还能写正则和脚本（随预设一起保存）。目录后面附有现有正则 R1、R2… 和脚本 S1、S2…：',
@@ -3067,7 +3067,7 @@ function pstStart() {
     '缝入：{"op":"stitch","src":"N1","after":12,"key":"s1","why":"放这里的一句话理由"}  缝缝器会把这条原样复制进来（标题、内容、身份都不变），放在编号 12 的下面（0 表示最顶部；也可以填本批前面那条的 key）。不要用 add 把待缝入条目的内容重抄一遍；如果规则要求改它的内容（比如包成变量），先 stitch 进来，再对它的 key 用 rewrite。',
     '读取：这次缝合中，主体预设的任何条目你都可以直接用 request_read 读全文，自动放行，不用问用户（被用户屏蔽内容的条目除外）。先读你需要的相关条目和候选位置的上下邻居，再决定；读取的那一轮不要同时给改动。',
     '连带调整：规则允许时，你可以因为缝进来的条目调整主体预设：rewrite 改写已有条目（缝合任务中直接改原条目，不建副本，带 AI 标记，能撤销；改写前必须先读过全文）、add 新增条目、move、toggle、rename。',
-    '每条待缝入条目都要处理：缝入、并入已有条目（rewrite 带 src），或者用 stitch_done 标记不缝并说明原因。一份操作单最多 40 步。动手前照常只用一两句话说明打算怎么缝，然后给 ops。'
+    '每条待缝入条目都要处理：缝入、并入已有条目（rewrite 带 src），或者用 stitch_done 标记不缝并说明原因。操作单步数不限。动手前照常只用一两句话说明打算怎么缝，然后给 ops。'
   ].join('\n');
 
 var PST_STITCH_JUDGE = [
@@ -3457,11 +3457,11 @@ var PST_STITCH_JUDGE = [
       }
       wrap.appendChild(setNote('现在会用：' + pstAiDescribe()));
       wrap.appendChild(label('小嘎巴最大回复长度（tokens）'));
-      var mtk = h('input', { class: 'pst-in', type: 'number', min: '1000', max: '200000', step: '1000', placeholder: '12000', style: 'width:100%;flex:none;height:42px;border:1px solid var(--bd2);border-radius:10px;padding:0 12px;background:var(--bg)' });
-      mtk.value = String(st.aiMaxTokens || 12000);
-      mtk.addEventListener('change', function () { var v = parseInt(mtk.value, 10); if (!(v >= 1000)) v = 12000; if (v > 200000) v = 200000; mtk.value = String(v); pstSettings().aiMaxTokens = v; pstSave(); });
+      var mtk = h('input', { class: 'pst-in', type: 'number', min: '1000', max: '200000', step: '1000', placeholder: '200000', style: 'width:100%;flex:none;height:42px;border:1px solid var(--bd2);border-radius:10px;padding:0 12px;background:var(--bg)' });
+      mtk.value = String(st.aiMaxTokens || 200000);
+      mtk.addEventListener('change', function () { var v = parseInt(mtk.value, 10); if (!(v >= 1000)) v = 200000; if (v > 200000) v = 200000; mtk.value = String(v); pstSettings().aiMaxTokens = v; pstSettings().aiTokCap = null; pstSave(); });
       wrap.appendChild(mtk);
-      wrap.appendChild(setNote('悬浮对话里小嘎巴每次回复最多写多长。默认推荐 12000；回复老被截断就调大（比如 16000、32000）。如果测试或对话时报错说超出模型上限，就调小（比如 8000）。会思考的模型，思考也算在里面。'));
+      wrap.appendChild(setNote('悬浮对话里小嘎巴每次回复最多写多长，默认是最大值（200000），只是上限，实际只会按它真正写的字数计费。如果模型的上限比这个小，请求被拒绝时会自动降到它能接受的值并记住，不用你手动调。想手动限制的话，在这里填一个更小的数。会思考的模型，思考也算在里面。'));
       var out = h('div', { class: 'pst-pn', style: 'padding:0;word-break:break-all;white-space:pre-wrap', text: outTxt });
       wrap.appendChild(h('button', { class: 'pst-gb', style: 'height:32px;padding:0 14px;font-size:13px;align-self:flex-start', text: '测试连接', onclick: async function () {
         out.textContent = '测试中…';
@@ -3839,6 +3839,19 @@ var PST_STITCH_JUDGE = [
     return '【正则（随预设保存）】' + (rl.length ? '\n' + rl.join('\n\n') : '（暂无）') + '\n【脚本（酒馆助手脚本，随预设保存）】' + (sl.length ? '\n' + sl.join('\n\n') : '（暂无）');
   }
   /* ---------- 操作单：解析 / 说明 / 执行 ---------- */
+  /* 从被截断（或有一处写坏）的操作单里，把已经写完整的前几步捞出来 */
+  function aiSalvageOps(str) {
+    var out = [], i = str.indexOf('['); if (i < 0) i = str.indexOf('{') >= 0 ? str.indexOf('{') - 1 : -1; if (i < 0) return out;
+    var depth = 0, inStr = false, esc = false, start = -1;
+    for (i = i + 1; i < str.length; i++) {
+      var c = str.charAt(i);
+      if (inStr) { if (esc) esc = false; else if (c === '\\') esc = true; else if (c === '"') inStr = false; continue; }
+      if (c === '"') inStr = true;
+      else if (c === '{') { if (depth === 0) start = i; depth++; }
+      else if (c === '}') { depth--; if (depth === 0 && start >= 0) { try { out.push(JSON.parse(str.slice(start, i + 1))); } catch (e) { break; } start = -1; } if (depth < 0) break; }
+    }
+    return out;
+  }
   function aiParse(raw) {
     var t = String(raw || '').replace(/<think(ing)?>[\s\S]*?<\/think(ing)?>/gi, ''), err = '', ops = [];
     var m = t.match(/<ops>([\s\S]*?)<\/ops>/i);
@@ -3846,11 +3859,18 @@ var PST_STITCH_JUDGE = [
       try {
         var a = JSON.parse(m[1].replace(/```json|```/g, '').trim());
         ops = Array.isArray(a) ? a : (a && Array.isArray(a.ops) ? a.ops : [a]);
-      } catch (e) { err = '操作单格式有误，已忽略（可以让它重新给一次）'; }
+      } catch (e) {
+        ops = aiSalvageOps(m[1].replace(/```json|```/g, ''));
+        err = ops.length ? '操作单里有一处格式有误，已保留它前面的 ' + ops.length + ' 步，后面的没有执行（对它说「继续」，它会接着做）' : '操作单格式有误，已忽略（可以让它重新给一次）';
+      }
       t = t.replace(/<ops>[\s\S]*?<\/ops>/i, '');
-    } else if (/<ops>/i.test(t)) { err = '操作单被截断，已忽略（可以让它分几步、少一点再给）'; t = t.replace(/<ops>[\s\S]*$/i, ''); }
+    } else if (/<ops>/i.test(t)) {
+      ops = aiSalvageOps(t.slice(t.search(/<ops>/i) + 5).replace(/```json|```/g, ''));
+      err = ops.length ? '这份操作单写到一半被截断了（一次回复的输出长度到上限了），已保留写完整的前 ' + ops.length + ' 步；对它说「继续」，它会接着做后面的。也可以到设置里把「小嘎巴最大回复长度（tokens）」调大。' : '操作单被截断，已忽略（对它说「继续」，让它分批、每批短一点再给）';
+      t = t.replace(/<ops>[\s\S]*$/i, '');
+    }
     var wr = S && S.mode === 'write', edM = S && S.mode !== 'write';
-    ops = ops.filter(function (o) { return o && typeof o === 'object' && AI_OPS.indexOf(o.op) >= 0 && (wr || AI_RS_OPS.indexOf(o.op) < 0 || (edM && !/^delete_/.test(o.op))) && !(wr && o.op === 'request_read'); }).slice(0, wr ? 80 : (AI.stitch ? 40 : 12));
+    ops = ops.filter(function (o) { return o && typeof o === 'object' && AI_OPS.indexOf(o.op) >= 0 && (wr || AI_RS_OPS.indexOf(o.op) < 0 || (edM && !/^delete_/.test(o.op))) && !(wr && o.op === 'request_read'); });
     return { text: t.trim(), ops: ops, err: err };
   }
   /* ---------- 分组操作：分组就是 S.used 里连续的、g 相同的一段 ---------- */
@@ -4742,7 +4762,12 @@ var PST_STITCH_JUDGE = [
     } finally { if (AI.forS === sess) { AI.busy = false; AI.ctrl = null; aiRender(); } }
     if (again && AI.forS === sess) { AI.depth++; aiSend('资料已读好，请继续。'); }
   }
-  function aiMaxTok() { var v = parseInt(pstSettings().aiMaxTokens, 10); return v >= 1000 ? Math.min(v, 200000) : 12000; }
+  function aiMaxTok() {
+    var st = pstSettings(), v = parseInt(st.aiMaxTokens, 10); v = v >= 1000 ? Math.min(v, 200000) : 200000;
+    var c = st.aiTokCap;   /* 这个模型实际能接受的上限（请求被拒绝后自动学到的），换了模型会自动失效 */
+    try { if (c && c.key === pstAiDescribe() && c.v >= 1000 && c.v < v) v = c.v; } catch (e) {}
+    return v;
+  }
   function aiScopeDialog() {
     var m = aiModal('📎 读取范围'), col = {}, kw = '';
     var note = h('div', { class: 'pst-pn', style: 'padding:0', text: '所有条目的「目录」小助手始终看得到；这里勾选的条目（或整个分组），是授权它读取正文。它需要时才会去读，不会每次回复都把这些正文全塞进去。' });
@@ -4942,6 +4967,7 @@ function pstSettings() {
   if (!store) return Object.assign({}, PST_DEFAULTS);
   if (!store[PST_EXT] || typeof store[PST_EXT] !== 'object') store[PST_EXT] = Object.assign({}, PST_DEFAULTS);
   for (const k in PST_DEFAULTS) if (!(k in store[PST_EXT])) store[PST_EXT][k] = PST_DEFAULTS[k];
+  if (!store[PST_EXT].aiTokMig) { store[PST_EXT].aiTokMig = 1; if (store[PST_EXT].aiMaxTokens === 12000) store[PST_EXT].aiMaxTokens = 200000; }   /* 旧的默认值 12000 一次性换成最大；自己改过的不动 */
   return store[PST_EXT];
 }
 
@@ -5322,7 +5348,26 @@ async function pstAiFetchModels(url, key) {
   throw new Error('拉取模型失败（检查地址是否写到 /v1、密钥是否正确；也可以直接手填模型名）\n' + errs.join('\n'));
 }
 
+/* 回复长度设得比模型允许的大，有的服务商会直接拒绝：这时按报错里写的上限（没写就减半）自动降下来重试，并记住这个模型的上限 */
 async function pstCallAI(messages, maxTokens, signal) {
+  let tok = maxTokens;
+  for (let n = 0; ; n++) {
+    try { return await pstCallAIOnce(messages, tok, signal); }
+    catch (e) {
+      const msg = String(e && e.message || e);
+      if (signal && signal.aborted) throw e;
+      if (!tok || tok <= 4096 || n >= 6 || !/(max_tokens|max_completion_tokens|output tokens|completion tokens|maximum (context|output|allowed)|too large|exceeds?|afford|at most|must be (less|<=)|超出|超过|上限|不能大于)/i.test(msg)) throw e;
+      let next = 0;
+      const mm = /(?:at most|maximum(?: of| allowed| is)?|max(?:imum)? (?:allowed )?(?:is|of)?|supports?|limit(?: is| of)?|afford|上限|最大)[^\d]{0,30}(\d{3,6})/i.exec(msg);
+      if (mm) { const v = parseInt(mm[1], 10); if (v >= 1000 && v < tok) next = v; }
+      if (!next) next = Math.max(2048, Math.floor(tok / 2 / 1000) * 1000);
+      if (next >= tok) throw e;
+      tok = next;
+      try { const st = pstSettings(); st.aiTokCap = { key: pstAiDescribe(), v: tok }; pstSave(); } catch (x) {}
+    }
+  }
+}
+async function pstCallAIOnce(messages, maxTokens, signal) {
   const ctx = pstCtx();
   if (!ctx) throw new Error('读不到酒馆环境');
   const st = pstSettings(), cm = ctx.extensionSettings && ctx.extensionSettings.connectionManager, svc = ctx.ConnectionManagerRequestService;
