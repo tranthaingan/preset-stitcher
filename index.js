@@ -2996,7 +2996,7 @@ function pstStart() {
      - 小助手不能直接改预设：只能提出「操作单」，你逐步确认后才执行；所有改动都进撤销记录
      ========================================================= */
   var AI = { forS: null, msgs: [], scope: {}, loaded: {}, kbText: '', depth: 0, refMap: {}, busy: false, ctrl: null, queue: null, granted: false, fab: null, panel: null, box: null, input: null, sendBtn: null, scopeBtn: null };
-  var AI_OPS = ['move', 'rewrite', 'rename', 'toggle', 'role', 'add', 'delete', 'request_read', 'search_kb', 'read_rs', 'stitch', 'var_line', 'add_regex', 'edit_regex', 'delete_regex', 'add_script', 'edit_script', 'delete_script'];
+  var AI_OPS = ['move', 'rewrite', 'rename', 'toggle', 'role', 'add', 'delete', 'request_read', 'search_kb', 'read_rs', 'stitch', 'stitch_done', 'var_line', 'group', 'ungroup', 'rename_group', 'toggle_group', 'add_regex', 'edit_regex', 'delete_regex', 'add_script', 'edit_script', 'delete_script'];
   var AI_RS_OPS = ['add_regex', 'edit_regex', 'delete_regex', 'add_script', 'edit_script', 'delete_script'];
   var AI_SYS = [
     '你是「缝缝器」里的预设小助手「小嘎巴」，帮用户整理 SillyTavern 的提示词预设（一个由许多条目组成的列表）。人设和说话风格见最后的「补充要求 / 人设」。',
@@ -3010,6 +3010,11 @@ function pstStart() {
     '{"op":"role","id":5,"role":"system","why":""}  role 只能是 system / user / assistant',
     '{"op":"add","after":2,"name":"标题","content":"内容","role":"system","why":""}',
     '{"op":"delete","id":5,"why":""}  慎用，仅在用户明确要求时',
+    '分组（目录里「分组范围」写了现有分组；分组就是列表里连续的一段条目，只能用在「已使用」的条目上）：',
+    '{"op":"group","from":3,"to":8,"name":"思维链","why":""}  把 #3 到 #8 这一连续段建成一个新分组（含首尾）。条目不挨着的话，先用 move 把它们挪到一起，再分组；范围里原来属于别的分组的条目会被划到新分组里',
+    '{"op":"ungroup","group":"分组名","why":""}  解散整个分组（条目保留，变成未分组）；或 {"op":"ungroup","ids":[3,4],"why":""} 只把这几条移出分组',
+    '{"op":"rename_group","group":"旧名","name":"新名","why":""}',
+    '{"op":"toggle_group","group":"分组名","enabled":true,"why":""}  启用 / 停用整个分组',
     '{"op":"request_read","ids":[3,4],"why":""}  读取这些条目的全文。已标「可读」的自动放行，没标「可读」的要用户点同意才行。申请读取的这一轮，不要同时给依赖正文的改动操作，等全文回来再改',
     '【动手前的说明要简洁】要动手改东西时，正文只用一到三句话说清楚要改哪里、改成什么效果（例如：「在正则 R17 选择分支器下面建副本，把点击改成直接发送」），不要列长清单、不要用标题和分隔线、不要在正文里贴代码或改好的全文。说完直接给 ops，缝缝器会弹窗让用户确认，用户点同意就执行。',
     '【回答方式】只是讨论、提问时不要输出 ops。先用一两句话说明思路，再给 ops。判断位置要给依据（相邻条目职责、模型对首尾注意力高、中间低、变量要先写后读等）；没把握就直说，并给「首选位置 + 一两个备选」，说清楚放在哪条之前或之后、为什么。',
@@ -3062,8 +3067,21 @@ function pstStart() {
     '缝入：{"op":"stitch","src":"N1","after":12,"key":"s1","why":"放这里的一句话理由"}  缝缝器会把这条原样复制进来（标题、内容、身份都不变），放在编号 12 的下面（0 表示最顶部；也可以填本批前面那条的 key）。不要用 add 把待缝入条目的内容重抄一遍；如果规则要求改它的内容（比如包成变量），先 stitch 进来，再对它的 key 用 rewrite。',
     '读取：这次缝合中，主体预设的任何条目你都可以直接用 request_read 读全文，自动放行，不用问用户（被用户屏蔽内容的条目除外）。先读你需要的相关条目和候选位置的上下邻居，再决定；读取的那一轮不要同时给改动。',
     '连带调整：规则允许时，你可以因为缝进来的条目调整主体预设：rewrite 改写已有条目（缝合任务中直接改原条目，不建副本，带 AI 标记，能撤销；改写前必须先读过全文）、add 新增条目、move、toggle、rename。',
-    '每条待缝入条目都要处理：要么缝入，要么在正文里一句话说明为什么不缝。一份操作单最多 40 步。动手前照常只用一两句话说明打算怎么缝，然后给 ops。'
+    '每条待缝入条目都要处理：缝入、并入已有条目（rewrite 带 src），或者用 stitch_done 标记不缝并说明原因。一份操作单最多 40 步。动手前照常只用一两句话说明打算怎么缝，然后给 ops。'
   ].join('\n');
+
+var PST_STITCH_JUDGE = [
+  '【别死板：先看懂结构，再决定怎么缝】缝合不是套公式。每次先弄清两件事：待缝入的条目是干什么的（功能、什么阶段用、是步骤、设定、文风还是开关）；主体预设里对应的功能现在是什么结构。然后再决定。【缝合规则】里写清楚的照做；规则没写到的情况，用常识和主体预设自己的结构来判断，不要硬套；规则写得比较笼统（比如「缝到某类条目下面」）而主体预设的实际结构不是那样时，以更贴合实际结构的做法为准，并在说明里讲一句为什么。',
+  '1. 同类内容有几种并列的方案时（比如主体里有三套思维链，玩的时候用户只会开其中一套）：先读相关条目，看清各自的用途，然后直接打字问用户：这条放进哪一套，还是每套都放一份？给出你的推荐和理由。不要替用户选，也不要只放进一套就算完。',
+  '2. 主体预设把同类内容写在「一个条目里」时（比如思维链是一个条目，里面有十几个编号步骤）：新步骤不要孤零零缝成它下面的新条目，而是并进这个条目里。做法：先 request_read 读全文，找到合适的位置，用和原来一致的编号、标签和写法写进去，必要时把后面的编号顺延；用 rewrite 的 patches 局部修改，不要整条重写：{"op":"rewrite","id":12,"patches":[{"old":"逐字照抄原文里的一小段（要能唯一定位）","new":"改成的内容"}],"src":"N1","why":""}。其中 "src":"N1" 表示待缝入的 N1 已经并进去了，不用再 stitch。并入之前，先用一两句话说明你准备插在哪一步、为什么。',
+  '3. 同类内容分散在多个条目里，就缝在相关条目旁边；主体有分组，就缝进对应分组里合适的位置。',
+  '4. 待缝入条目和主体里已有的内容重复或冲突（已经有同功能的条目）：打字问用户：替换、合并，还是两个都留。',
+  '5. 待缝入条目的写法和主体不一致（标签名、编号风格、人称等），需要时可以做必要的小调整让它融进去，内容原意不变，并在说明里讲清楚改了什么。',
+  '6. 拿不准就问，有把握就直接做。要问的时候，直接在回复里打字提问，不要用操作单，也不用等弹窗；一次只问最关键的 1 到 2 个问题，给 2 到 3 个具体选项并说出你推荐哪个。提问的这一轮只写文字，最多带 request_read，不要给改动操作；用户回答后继续缝。用户说「你定」，就按你推荐的做。用户已经说清楚的事不要再问。',
+  '7. 决定不缝某条时，用 {"op":"stitch_done","src":"N1","why":"原因"} 标记它已处理，并用一句话告诉用户为什么不缝。',
+  '8. 缝完后用几句话告诉用户：放在了哪里、为什么放那里、有没有改动原有条目。用户觉得不对，就按用户的意思调整。'
+].join('\n');
+  AI_SYS_STITCH = AI_SYS_STITCH + '\n\n' + PST_STITCH_JUDGE;
   var AI_SYS_KB = [
     '【知识库（按需检索）】用户为你选了世界书知识库，资料不会每次都附上，需要时由你自己检索：',
     '{"op":"search_kb","keywords":["变量","宏"],"why":""}  keywords 写 1 到 6 个最相关的关键词，系统会按世界书规则匹配，并把资料发还给你',
@@ -3835,6 +3853,74 @@ function pstStart() {
     ops = ops.filter(function (o) { return o && typeof o === 'object' && AI_OPS.indexOf(o.op) >= 0 && (wr || AI_RS_OPS.indexOf(o.op) < 0 || (edM && !/^delete_/.test(o.op))) && !(wr && o.op === 'request_read'); }).slice(0, wr ? 80 : (AI.stitch ? 40 : 12));
     return { text: t.trim(), ops: ops, err: err };
   }
+  /* ---------- 分组操作：分组就是 S.used 里连续的、g 相同的一段 ---------- */
+  function aiGroupBy(nm) {
+    var q = cleanName(nm), ids = Object.keys(S.groups || {});
+    var ex = ids.filter(function (g) { return cleanName(S.groups[g].name) === q; });
+    if (!ex.length) ex = ids.filter(function (g) { return q && cleanName(S.groups[g].name).indexOf(q) >= 0; });
+    return ex.length === 1 ? { gid: ex[0] } : { err: ex.length ? '有好几个分组都叫这个名字（' + nm + '），请换个说法' : '找不到分组「' + nm + '」' };
+  }
+  function aiGcClean() {
+    var used = {}; S.used.forEach(function (x) { if (x.g) used[x.g] = true; });
+    Object.keys(S.groups || {}).forEach(function (g) { if (!used[g]) delete S.groups[g]; });
+  }
+  function aiPlanGroup(op, r) {
+    if (op.op === 'group') {
+      var a = aiItem(op.from), b = aiItem(op.to != null ? op.to : op.from), nm = cleanName(op.name);
+      var ia = a ? S.used.indexOf(a) : -1, ib = b ? S.used.indexOf(b) : -1;
+      r.text = '新建分组「' + (nm || '？') + '」：' + (a ? aiNm(a) : '？') + ' 到 ' + (b ? aiNm(b) : '？');
+      if (!nm) r.err = '分组名是空的';
+      else if (ia < 0 || ib < 0) r.err = '起止条目要在「已使用」的列表里，编号对不上或在「未使用」里';
+      else if (ia > ib) r.err = '起点在终点后面，请把 from 和 to 调换';
+      else {
+        r.gFrom = ia; r.gTo = ib; r.gName = nm;
+        var other = {}; S.used.slice(ia, ib + 1).forEach(function (x) { if (gOf(x)) other[S.groups[gOf(x)].name] = true; });
+        if (Object.keys(other).length) r.warn = ['范围里有条目原来属于分组「' + Object.keys(other).join('」「') + '」，它们会被划进新分组'];
+      }
+      return r;
+    }
+    if (op.op === 'ungroup') {
+      if (Array.isArray(op.ids) && op.ids.length) {
+        var its = op.ids.map(aiItem).filter(function (x) { return x && S.used.indexOf(x) >= 0 && gOf(x); });
+        r.its = its; r.text = '把 ' + (its.length ? its.map(aiNm).join('、') : '（没有可移出的）') + ' 移出分组';
+        if (!its.length) r.err = '这些条目本来就不在任何分组里，或编号对不上';
+      } else {
+        var f = aiGroupBy(op.group); r.text = '解散分组「' + cleanName(op.group) + '」（条目保留）';
+        if (f.err) r.err = f.err; else { r.gid = f.gid; r.danger = false; }
+      }
+      return r;
+    }
+    var f2 = aiGroupBy(op.group);
+    if (op.op === 'rename_group') {
+      r.text = '分组「' + cleanName(op.group) + '」改名为「' + cleanName(op.name) + '」';
+      if (!cleanName(op.name)) r.err = '新名字是空的'; else if (f2.err) r.err = f2.err; else r.gid = f2.gid;
+      return r;
+    }
+    r.text = (op.enabled ? '启用' : '停用') + '分组「' + cleanName(op.group) + '」';
+    if (f2.err) r.err = f2.err; else r.gid = f2.gid;
+    return r;
+  }
+  function aiExecGroup(op, pl) {
+    pushUndo();
+    if (op.op === 'group') {
+      var gid = uuid(), usedCol = {};
+      Object.keys(S.groups).forEach(function (k) { usedCol[S.groups[k].color] = 1; });
+      var col = PAL.filter(function (c) { return !usedCol[c]; })[0] || PAL[Object.keys(S.groups).length % PAL.length];
+      S.groups[gid] = { name: pl.gName, collapsed: false, color: col, enabled: true };
+      for (var i = pl.gFrom; i <= pl.gTo; i++) S.used[i].g = gid;
+      aiGcClean(); S.groupsTouched = true; markDirty(); render(); flash(S.used[pl.gFrom].p.identifier);
+      return '已新建分组「' + pl.gName + '」，共 ' + (pl.gTo - pl.gFrom + 1) + ' 条';
+    }
+    if (op.op === 'ungroup') {
+      if (pl.its) pl.its.forEach(function (x) { x.g = null; }); else { S.used.forEach(function (x) { if (x.g === pl.gid) x.g = null; }); }
+      aiGcClean(); S.groupsTouched = true; markDirty(); render();
+      return pl.its ? '已移出分组：' + pl.its.map(aiNm).join('、') : '已解散分组「' + cleanName(op.group) + '」，条目保留';
+    }
+    if (op.op === 'rename_group') { S.groups[pl.gid].name = cleanName(op.name); S.groupsTouched = true; markDirty(); render(); return '已改名为「' + cleanName(op.name) + '」'; }
+    S.groups[pl.gid].enabled = !!op.enabled; S.groupsTouched = true; markDirty(); render();
+    return (op.enabled ? '已启用' : '已停用') + '分组「' + cleanName(S.groups[pl.gid].name) + '」';
+  }
+  function aiSrcIdx(v) { return parseInt(String(v == null ? '' : v).trim().toUpperCase().replace(/^N?/, ''), 10) - 1; }
   function aiPlan(op) {
     var r = { text: '', why: String(op.why || ''), before: null, after: null, danger: false, err: '', warn: [] }, it, t;
     if (op.op === 'request_read') {
@@ -3853,6 +3939,13 @@ function pstStart() {
       else if (AI.stitch.done[si]) r2.err = '这条已经缝过了';
       r2.text = '缝入「' + (sp ? (cleanName(sp.name) || '（未命名）') : '？') + '」' + (r2.addAfter ? '，放在 ' + aiNm(r2.addAfter) + ' 下面' : (r2.pendingKey ? '，放在本批的 ' + r2.pendingKey + ' 下面' : (r2.addTop ? '，放到最顶部' : '，放到最后')));
       return r2;
+    }
+    if (/^(group|ungroup|rename_group|toggle_group)$/.test(op.op)) return aiPlanGroup(op, r);
+    if (op.op === 'stitch_done') {
+      var dsi = aiSrcIdx(op.src), dsp = AI.stitch && AI.stitch.src[dsi];
+      r.stitchIdx = dsi; r.text = '标记「' + (dsp ? (cleanName(dsp.name) || '（未命名）') : '？') + '」已处理' + (r.why ? '：' + r.why : '');
+      if (!AI.stitch) r.err = '现在没有缝合任务'; else if (!dsp) r.err = '待缝入条目编号对不上（' + op.src + '）';
+      return r;
     }
     if (op.op === 'add') {
       var top0 = op.after === 0 || op.after === '0' || op.to === 'top' || op.after === 'top';
@@ -3876,6 +3969,11 @@ function pstStart() {
       r.text = aiNm(it) + ' ' + pos;
     } else if (op.op === 'rewrite') {
       var old = String(it.p.content || ''); r.before = old; r.after = String(op.content == null ? '' : op.content);
+      if (Array.isArray(op.patches) && op.patches.length && op.content == null) {
+        var rpt = aiApplyPatches({ content: old }, false, op.patches);
+        if (rpt.err) { r.err = rpt.err; r.after = old; } else r.after = rpt.out.content;
+      }
+      if (op.src != null && AI.stitch && AI.stitch.src[aiSrcIdx(op.src)]) r.mergeIdx = aiSrcIdx(op.src);
       if (it.p.marker) r.err = '系统占位条目没有可改的正文';
       else if (old.trim() && !aiShown(it)) r.err = aiCanRead(it) ? '这条还没读取全文，不能改写。请先用 request_read 读取它。' : '这条没有授权读取全文，不能改写。请先在「读取范围」里勾选它。';
       else if (!r.after.trim()) r.err = '改写内容是空的';
@@ -3905,6 +4003,8 @@ function pstStart() {
     if (AI_RS_OPS.indexOf(op.op) >= 0) return aiExecRs(op, pl);
     var it = pl.it;
     if (op.op === 'request_read') { pl.its.forEach(function (x) { AI.scope[x.p.identifier] = true; AI.loaded[x.p.identifier] = true; }); return '已加入读取范围：' + pl.its.map(aiNm).join('、'); }
+    if (/^(group|ungroup|rename_group|toggle_group)$/.test(op.op)) return aiExecGroup(op, pl);
+    if (op.op === 'stitch_done') { if (AI.stitch) AI.stitch.done[pl.stitchIdx] = true; return '已标记：' + pl.text; }
     if (op.op === 'stitch') {
       if (pl.pendingKey) throw new Error('找不到本批的「' + pl.pendingKey + '」');
       var sp = pl.sp; pushUndo();
@@ -3959,7 +4059,7 @@ function pstStart() {
     var delLoc = op.op === 'delete' ? aiLocOf(it) : '';
     pushUndo();
     if (op.op !== 'delete' && !it.ai) it.ai = 'gmod';
-    if (op.op === 'rewrite') it.p.content = pl.after;
+    if (op.op === 'rewrite') { it.p.content = pl.after; if (pl.mergeIdx != null && AI.stitch) AI.stitch.done[pl.mergeIdx] = true; }
     else if (op.op === 'rename') it.p.name = cleanName(op.name);
     else if (op.op === 'toggle') it.en = !!op.enabled;
     else if (op.op === 'role') it.p.role = op.role;
@@ -4648,7 +4748,7 @@ function pstStart() {
     var note = h('div', { class: 'pst-pn', style: 'padding:0', text: '所有条目的「目录」小助手始终看得到；这里勾选的条目（或整个分组），是授权它读取正文。它需要时才会去读，不会每次回复都把这些正文全塞进去。' });
     var search = h('input', { class: 'pst-in', placeholder: '搜索标题…', style: 'width:100%;flex:none', oninput: function (e) { kw = e.target.value.trim().toLowerCase(); draw(); } });
     var quick = h('div', { style: 'display:flex;gap:6px;flex-wrap:wrap' });
-    var list = h('div', { style: 'max-height:40vh;overflow-y:auto;border:1px solid var(--bd);border-radius:10px;padding:4px' });
+    var list = h('div', { style: 'flex:none;max-height:40vh;overflow-y:auto;border:1px solid var(--bd);border-radius:10px;padding:4px' });
     var foot = h('div', { class: 'pst-pn', style: 'padding:0' });
     function pool() { return S.used.concat(S.unused).filter(function (x) { return !x.p.marker; }); }
     function put(arr, on) { arr.forEach(function (x) { if (on) AI.scope[x.p.identifier] = true; else delete AI.scope[x.p.identifier]; }); draw(); }
@@ -4698,7 +4798,7 @@ function pstStart() {
     var wbDraw = function () {};
     if (S && S.mode === 'edit') {
       AI.wbScope = AI.wbScope || {};
-      var wcol = {}, wlist = h('div', { style: 'max-height:34vh;overflow-y:auto;border:1px solid var(--bd);border-radius:10px;padding:4px' }), wfoot = h('div', { class: 'pst-pn', style: 'padding:0' });
+      var wcol = {}, wlist = h('div', { style: 'flex:none;min-height:44px;max-height:34vh;overflow-y:auto;border:1px solid var(--bd);border-radius:10px;padding:4px' }), wfoot = h('div', { class: 'pst-pn', style: 'padding:0' });
       var wrf = h('button', { class: 'pst-gb', style: 'height:30px;padding:0 10px;font-size:12px', text: '🔄 重新读取', onclick: function () { load(true); } });
       m.body.appendChild(h('div', { style: 'display:flex;align-items:center;gap:8px;margin-top:6px' }, [h('b', { style: 'flex:1;font-size:14px', text: '世界书（当前角色这次聊天启用的）' }), wrf]));
       m.body.appendChild(h('div', { class: 'pst-pn', style: 'padding:0', text: '只读：小嘎巴能看到这些世界书的条目标题，勾选的才能读正文，用来一起排查问题；它改不了世界书。🚫 屏蔽过的条目勾不了。' }));
@@ -5094,7 +5194,7 @@ const PST_STITCH_DEFAULT = [
   '你在把别的预设（或世界书）里的条目缝进主体预设。按下面的规则判断位置和要不要连带调整：',
   '1. 先看懂要缝进来的条目是干什么的（世界观/设定、角色、文风、规则、格式、思维链/COT、状态栏、破限等），再到主体预设里找职责相同或相近的那一块，缝在那一块里最合适的条目下面。',
   '2. 只看标题判断不了时，先读取相关条目和候选位置上下相邻的条目，再决定。',
-  '3. 思维链、COT、思考步骤类：缝到主体预设已有的思维链条目下面；主体预设没有的，放在靠后的位置（最后一个启用的条目下面）。',
+  '3. 思维链、COT、思考步骤类：先看主体预设的思维链是怎么组织的。有几套并列的方案（玩的时候只会开一套）就问用户放进哪一套；思维链是一个条目、里面写了很多步骤，就并进这个条目里合适的位置；是几个独立条目，就缝在它们旁边。主体预设没有思维链的，放在靠后的位置（最后一个启用的条目下面）。',
   '4. 输出格式、状态栏、小剧场等“回复末尾才用”的条目：放在主体预设靠后的格式类条目附近。',
   '5. 尽量不打乱主体预设原有的分组和顺序；缝进来的条目和主体预设已有条目内容重复或冲突时，在说明里指出来。',
   '6. 要不要用变量：缝进来的条目需要在别处统一输出、或者和主体预设的变量体系配合时，可以改成 {{setvar::变量名::内容}}，再在获取变量的条目里用 {{getvar::变量名}} 输出；主体预设没有获取变量条目时，可以新增一个。其他情况保持原样。缝进来的条目本身带有 {{setvar::…}} / {{getvar::…}} 时，必须按缝合任务里附带的【变量处理】步骤登记变量，不能跳过。',
