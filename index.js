@@ -5283,6 +5283,54 @@ function pstBadge(on) {
     b.appendChild(sp);
   } else if (!on && sp) sp.remove();
 }
+/* ---------- 备用检测：酒馆服务器连不上 GitHub（超时）时，让浏览器直接去 GitHub 取最新的 index.js，和本地文件比一比 ----------
+   不需要改版本号：内容不一样就说明作者更新了（或者本地文件被改过）。比对只用来提醒，更新还是要酒馆服务器能连上 GitHub 才能装。 */
+let PST_FB = null;
+function pstHash(str) {
+  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+  for (let i = 0; i < str.length; i++) { const ch = str.charCodeAt(i); h1 = Math.imul(h1 ^ ch, 2654435761); h2 = Math.imul(h2 ^ ch, 1597334677); }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+}
+async function pstFetchText(url, ms) {
+  const ctl = new AbortController(), t = setTimeout(function () { ctl.abort(); }, ms || 12000);
+  try { const r = await fetch(url, { cache: 'no-store', signal: ctl.signal }); if (!r.ok) throw new Error('HTTP ' + r.status); return await r.text(); }
+  finally { clearTimeout(t); }
+}
+async function pstRawFallback(force) {
+  const st = pstSettings(), now = Date.now();
+  if (!force && st.rawLast && now - st.rawLast.at < 6 * 3600 * 1000) return Object.assign({ cached: true }, st.rawLast);   /* 6 小时内查过，直接用上次的结果 */
+  const repo = await pstRepoUrl(null), mm = /github\.com\/([^/]+)\/([^/#?]+)/.exec(repo || '');
+  if (!mm) return null;
+  let remote = null, via = 'github';
+  for (const br of ['main', 'master']) {
+    try { remote = await pstFetchText('https://raw.githubusercontent.com/' + mm[1] + '/' + mm[2] + '/' + br + '/index.js?t=' + now, 8000); break; } catch (e) {}
+  }
+  if (remote == null) {   /* 浏览器连不上 GitHub：换 jsDelivr 镜像试试（它的缓存最多可能慢半天） */
+    for (const host of ['cdn.jsdelivr.net', 'gcore.jsdelivr.net', 'fastly.jsdelivr.net']) {
+      for (const br of ['main', 'master']) {
+        try { remote = await pstFetchText('https://' + host + '/gh/' + mm[1] + '/' + mm[2] + '@' + br + '/index.js', 8000); via = 'mirror'; break; } catch (e) {}
+      }
+      if (remote != null) break;
+    }
+  }
+  if (remote == null) return null;   /* 哪里都连不上：不记录，下次打开再试 */
+  const local = await pstFetchText(new URL('index.js', import.meta.url).href + '?t=' + now, 20000);
+  const norm = function (x) { return String(x).replace(/\r\n/g, '\n').replace(/\s+$/, ''); };
+  const hr = pstHash(norm(remote)), same = hr === pstHash(norm(local));
+  st.rawLast = { at: now, same: same, hash: hr, via: via }; pstSave();
+  return { same: same, hash: hr, at: now, via: via };
+}
+async function pstFallbackNotify() {
+  const fb = PST_FB, st = pstSettings();
+  if (!fb || fb.same || !st.notify || st.rawSeen === fb.hash) return;
+  st.rawSeen = fb.hash; pstSave();   /* 同一个版本只提醒一次，不会每次打开都弹 */
+  const repo = await pstRepoUrl(null);
+  pstPopup('🧵 缝缝器可能有新版本', '酒馆服务器连不上 GitHub，所以自动更新用不了。刚才让浏览器' + (fb.via === 'mirror' ? '通过镜像（可能有最多半天的延迟，仅供参考）' : '直接') + '去看了一下：那边的缝缝器和你本地的不一样，一般就是作者发了新版本。<br><br>怎么更新取决于你的酒馆是怎么用的：<br>• 自己的设备（电脑 / 手机）：让运行酒馆的那台设备能访问 GitHub（开代理或 VPN），再点扩展面板里的「更新」。<br>• 云酒馆 / App 打包的酒馆：服务器不在你手里，请联系提供者，或用他们给的更新 / 安装扩展的方式；也可以到扩展面板删除缝缝器，再用仓库链接重新安装。<br>更新成功后须刷新酒馆。', [
+    { text: '知道了', primary: true, onClick: function () {} },
+    { text: '打开仓库页', onClick: function () { try { window.open(repo || 'https://github.com', '_blank'); } catch (e) {} } }]);
+}
 async function pstCheck(quiet) {
   const m = await pstManifest();
   if (!quiet) pstStatus('正在检测更新…');
@@ -5295,6 +5343,12 @@ async function pstCheck(quiet) {
     return info;
   } catch (e) {
     pstStatus('检测失败：' + pstEsc(e && e.message ? e.message : e));
+    PST_FB = null;
+    try { PST_FB = await pstRawFallback(!quiet); } catch (x) { PST_FB = null; }
+    if (PST_FB) {
+      pstBadge(!PST_FB.same);
+      pstStatus('检测失败：' + pstEsc(e && e.message ? e.message : e) + '<br><b>备用检测（浏览器直接问 GitHub）：</b>' + (PST_FB.same ? '和 GitHub 上的一致，已是最新。' : '<b style="color:var(--warning,#e6a23c)">GitHub 上的缝缝器和本地不一样</b>，一般是作者发了新版本（也可能是你本地改过）。' + (PST_FB.via === 'mirror' ? '（这次是通过镜像比的，镜像可能有最多半天的延迟）' : '') + '酒馆服务器连不上 GitHub，需要先让它能联网再更新。'));
+    }
     if (!quiet) await pstFail(e, null);
     return null;
   }
@@ -5384,7 +5438,8 @@ async function pstAutoUpdate() {
   const st = pstSettings();
   if (!st.autoUpdate && !st.notify) return;
   const info = await pstCheck(true);
-  if (!info || info.isUpToDate !== false) return;
+  if (!info) { await pstFallbackNotify(); return; }
+  if (info.isUpToDate !== false) return;
   const remote = await pstLatestRemote(info);
   const key = (remote && remote.sha) || ('local:' + (info.currentCommitHash || ''));
   const notes = remote && remote.msg && !/^(add|update|create|upload) files? via upload$/i.test(remote.msg) && !/^(update|create|add) [\w.-]+$/i.test(remote.msg)
