@@ -3011,7 +3011,7 @@ function pstStart() {
   var AI_SYS = [
     '你是「缝缝器」里的预设小助手「小嘎巴」，帮用户整理 SillyTavern 的提示词预设（一个由许多条目组成的列表）。人设和说话风格见最后的「补充要求 / 人设」。',
     '【你能看到什么】用户每条消息会附上「预设目录」，条目用编号 #n 指代。目录里标「可读」的条目，是用户授予了你读取权限，但正文默认不附在消息里；需要看哪几条的正文时，用 request_read 点名申请，「可读」的条目会自动放行，不用再问用户。标「已加载」的条目，正文已附在【已授权全文的条目】里。没给正文、也没有读取权限的条目，不要猜内容。只为真正要看正文的条目申请，别一次全点名。',
-    '【你不能直接改动预设】想执行改动，请在回复最后输出一个 <ops>JSON 数组</ops>。缝缝器会先把你的操作单列给用户确认一次，用户同意后整批执行。用户在对话里提出的要求就是同意，不要反复追问「要不要做」，直接给 ops。步数不设上限，需要多少步就给多少步（比如整理分组、从头写一整套预设），每步写 why（一句话理由就够，别写长）。注意你一次回复的输出长度是有限的：如果这一批太长、怕写不完，就先给前面能完整写完的一批（每一步都必须是完整的 JSON，不要写到一半），在正文里告诉用户做到哪了，用户说「继续」你再接着给下一批。',
+    '【你不能直接改动预设】想执行改动，请在回复最后输出一个 <ops>JSON 数组</ops>。缝缝器会先把你的操作单列给用户确认一次，用户同意后整批执行。用户在对话里提出的要求就是同意，不要反复追问「要不要做」，直接给 ops。步数不设上限，需要多少步就给多少步（比如整理分组、从头写一整套预设），每步写 why（一句话理由就够，别写长）。ops 必须是严格的 JSON：字符串里的换行写成 \\n，英文双引号写成 \\"，最后一项后面不要多余的逗号，不要写注释。注意你一次回复的输出长度是有限的：如果这一批太长、怕写不完，就先给前面能完整写完的一批（每一步都必须是完整的 JSON，不要写到一半），在正文里告诉用户做到哪了，用户说「继续」你再接着给下一批。',
     '【可用操作（只有这些）】',
     '{"op":"move","id":5,"after":2,"why":""}  把 #5 放到 #2 之后；也可用 "before":2（放到之前），或 "to":"top" / "to":"bottom"',
     '{"op":"rewrite","id":5,"content":"完整新内容","why":""}  只能改已授权全文的条目或空条目；必须原样保留变量与宏（如 {{getvar::x}}、{{setvar::x::y}}、{{user}}）、成对的尖括号标签、角色与原有格式，除非用户明确要求改动',
@@ -3889,16 +3889,58 @@ var PST_STITCH_JUDGE = [
     return t;
   }
   /* ---------- 操作单：解析 / 说明 / 执行 ---------- */
-  /* 从被截断（或有一处写坏）的操作单里，把已经写完整的前几步捞出来 */
+  /* 容错：把模型写得不太规矩的 JSON 修成标准写法（字符串里的真实换行 / 制表符、没转义的英文双引号、
+     末尾多余的逗号、中文弯引号当引号用、// 和 undefined 注释），Gemini 之类的模型常这样写 */
+  function aiFixJson(src) {
+    src = String(src || '');
+    var out = '', n = src.length, inStr = false, smart = false;
+    function nextSig(k) { while (k < n && /\s/.test(src.charAt(k))) k++; return k < n ? src.charAt(k) : ''; }
+    for (var i = 0; i < n; i++) {
+      var c = src.charAt(i);
+      if (inStr) {
+        if (c === '\\') {
+          var d = src.charAt(i + 1);
+          if (d && '"\\/bfnrtu'.indexOf(d) >= 0) { out += c + d; i++; } else out += '\\\\';
+          continue;
+        }
+        if (c === '"' || (smart && (c === '\u201d' || c === '\u201c'))) {
+          var nx = nextSig(i + 1);
+          if (nx === '' || nx === ',' || nx === '}' || nx === ']' || nx === ':') { out += '"'; inStr = false; }
+          else out += c === '"' ? '\\"' : c;
+          continue;
+        }
+        if (c === '\n') out += '\\n';
+        else if (c === '\r') { if (src.charAt(i + 1) !== '\n') out += '\\n'; }
+        else if (c === '\t') out += '\\t';
+        else if (c.charCodeAt(0) < 32) out += ' ';
+        else out += c;
+        continue;
+      }
+      if (c === '"') { inStr = true; smart = false; out += '"'; continue; }
+      if (c === '\u201c' || c === '\u201d') { inStr = true; smart = true; out += '"'; continue; }
+      if (c === ',') { var n2 = nextSig(i + 1); if (n2 === '}' || n2 === ']') continue; out += c; continue; }
+      if (c === '/' && src.charAt(i + 1) === '/') { while (i < n && src.charAt(i) !== '\n') i++; continue; }
+      if (c === '/' && src.charAt(i + 1) === '*') { var e = src.indexOf('*/', i + 2); i = e < 0 ? n : e + 1; continue; }
+      out += c;
+    }
+    return out;
+  }
+  /* 从被截断（或有几步写坏）的操作单里，把能读通的步骤逐个捞出来；坏的跳过，数量记在 .bad 里 */
   function aiSalvageOps(str) {
-    var out = [], i = str.indexOf('['); if (i < 0) i = str.indexOf('{') >= 0 ? str.indexOf('{') - 1 : -1; if (i < 0) return out;
+    var out = []; out.bad = 0;
+    str = aiFixJson(str);
+    var i = str.indexOf('['); if (i < 0) i = str.indexOf('{') >= 0 ? str.indexOf('{') - 1 : -1; if (i < 0) return out;
     var depth = 0, inStr = false, esc = false, start = -1;
     for (i = i + 1; i < str.length; i++) {
       var c = str.charAt(i);
       if (inStr) { if (esc) esc = false; else if (c === '\\') esc = true; else if (c === '"') inStr = false; continue; }
       if (c === '"') inStr = true;
       else if (c === '{') { if (depth === 0) start = i; depth++; }
-      else if (c === '}') { depth--; if (depth === 0 && start >= 0) { try { out.push(JSON.parse(str.slice(start, i + 1))); } catch (e) { break; } start = -1; } if (depth < 0) break; }
+      else if (c === '}') {
+        depth--;
+        if (depth === 0 && start >= 0) { try { out.push(JSON.parse(str.slice(start, i + 1))); } catch (e) { out.bad++; } start = -1; }
+        if (depth < 0) break;
+      }
     }
     return out;
   }
@@ -3906,12 +3948,15 @@ var PST_STITCH_JUDGE = [
     var t = String(raw || '').replace(/<think(ing)?>[\s\S]*?<\/think(ing)?>/gi, ''), err = '', ops = [];
     var m = t.match(/<ops>([\s\S]*?)<\/ops>/i);
     if (m) {
-      try {
-        var a = JSON.parse(m[1].replace(/```json|```/g, '').trim());
-        ops = Array.isArray(a) ? a : (a && Array.isArray(a.ops) ? a.ops : [a]);
-      } catch (e) {
-        ops = aiSalvageOps(m[1].replace(/```json|```/g, ''));
-        err = ops.length ? '操作单里有一处格式有误，已保留它前面的 ' + ops.length + ' 步，后面的没有执行（对它说「继续」，它会接着做）' : '操作单格式有误，已忽略（可以让它重新给一次）';
+      var raw0 = m[1].replace(/```json|```/g, '').trim(), a = null;
+      var s0 = raw0.search(/[\[{]/), e0 = Math.max(raw0.lastIndexOf(']'), raw0.lastIndexOf('}'));
+      var body = s0 >= 0 && e0 > s0 ? raw0.slice(s0, e0 + 1) : raw0;
+      try { a = JSON.parse(body); } catch (e1) { try { a = JSON.parse(aiFixJson(body)); } catch (e2) { a = null; } }
+      if (a != null) ops = Array.isArray(a) ? a : (a && Array.isArray(a.ops) ? a.ops : [a]);
+      else {
+        ops = aiSalvageOps(body);
+        if (!ops.length) err = '操作单格式有误，已忽略（可以让它重新给一次，或者让它每次少给几步）';
+        else if (ops.bad) err = '操作单里有 ' + ops.bad + ' 步格式有误，已跳过，其余 ' + ops.length + ' 步照常（可以对它说「把漏掉的那几步再给一次」）';
       }
       t = t.replace(/<ops>[\s\S]*?<\/ops>/i, '');
     } else if (/<ops>/i.test(t)) {
