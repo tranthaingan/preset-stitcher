@@ -5067,8 +5067,8 @@ var PST_STITCH_JUDGE = [
       var un = S.unused.map(function (it, i) { return { it: it, n: N + i + 1 }; }).filter(function (x) { return !x.it.p.marker && hit(x); });
       if (un.length) { list.appendChild(h('div', { style: 'font-size:12px;color:var(--dim);padding:8px 6px 0', text: '未使用的词条' })); un.forEach(function (x) { list.appendChild(itemRow(x, 8)); }); }
       var cnt = 0, chars = 0; pool().forEach(function (x) { if (AI.scope[x.p.identifier]) { cnt++; chars += String(x.p.content || '').length; } });
-      foot.textContent = '已选 ' + cnt + ' 条，约 ' + chars + ' 字' + (chars > 40000 ? '（偏多，可能很慢/很贵，建议少选一些）' : '');
-      foot.style.color = chars > 40000 ? '#e6b450' : '';
+      foot.textContent = '已选 ' + cnt + ' 条，约 ' + chars + ' 字';
+      foot.style.color = '';
     }
     [note, search, quick, list, foot].forEach(function (x) { m.body.appendChild(x); });
     /* 编辑入口：再加上当前角色这次聊天启用的世界书（只读） */
@@ -5106,8 +5106,8 @@ var PST_STITCH_JUDGE = [
               h('div', { style: 'font-size:12px;color:var(--dim)', text: x.sh ? '已屏蔽' : x.e.content.length + '字' })]));
           });
         });
-        wfoot.textContent = '世界书已选 ' + cnt + ' 条，约 ' + chars + ' 字' + (chars > 40000 ? '（偏多，可能很慢/很贵，建议少选一些）' : '');
-        wfoot.style.color = chars > 40000 ? '#e6b450' : '';
+        wfoot.textContent = '世界书已选 ' + cnt + ' 条，约 ' + chars + ' 字';
+        wfoot.style.color = '';
       };
       var load = function (force) { if (force) AI.wbBooks = null; wbDraw(); aiWbRefresh(force).then(function () { if (m.d.isConnected) wbDraw(); }, function () { AI.wbBooks = []; if (m.d.isConnected) wbDraw(); }); };
       if (AI.wbBooks) wbDraw(); else load(false);
