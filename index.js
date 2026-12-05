@@ -4,7 +4,7 @@
    原生预设列表里的分组、⋯ 菜单、未连接🔗 等功能也随之生效。 */
 
 const PST_EXT = 'fengfengqi';
-const PST_DEFAULTS = { enabled: true, autoUpdate: true, notify: true, skipSha: '', aiEnabled: false, aiAutoRun: true, aiProfile: '', aiCustom: null, aiMaxTokens: 200000, aiTokMig: 0, aiTokCap: null, aiKb: [], chatPrompt: '', fillPrompt: '', stitchPrompt: '', promptMig: 0, varTpls: null };
+const PST_DEFAULTS = { enabled: true, autoUpdate: true, notify: true, skipSha: '', aiEnabled: false, aiAutoRun: false, aiAutoMig: 0, aiProfile: '', aiCustom: null, aiMaxTokens: 200000, aiTokMig: 0, aiTokCap: null, aiKb: [], chatPrompt: '', fillPrompt: '', stitchPrompt: '', promptMig: 0, varTpls: null };
 
 function pstStart() {
   'use strict';
@@ -2996,8 +2996,8 @@ function pstStart() {
      - 小助手不能直接改预设：只能提出「操作单」，你逐步确认后才执行；所有改动都进撤销记录
      ========================================================= */
   var AI = { forS: null, msgs: [], scope: {}, loaded: {}, kbText: '', depth: 0, refMap: {}, busy: false, ctrl: null, queue: null, granted: false, fab: null, panel: null, box: null, input: null, sendBtn: null, scopeBtn: null };
-  var AI_OPS = ['move', 'rewrite', 'rename', 'toggle', 'role', 'add', 'delete', 'request_read', 'search_kb', 'read_rs', 'stitch', 'stitch_done', 'var_line', 'group', 'ungroup', 'rename_group', 'toggle_group', 'add_regex', 'edit_regex', 'delete_regex', 'add_script', 'edit_script', 'delete_script'];
-  var AI_RS_OPS = ['add_regex', 'edit_regex', 'delete_regex', 'add_script', 'edit_script', 'delete_script'];
+  var AI_OPS = ['move', 'rewrite', 'rename', 'toggle', 'role', 'add', 'delete', 'request_read', 'search_kb', 'read_rs', 'stitch', 'stitch_done', 'var_line', 'group', 'ungroup', 'rename_group', 'toggle_group', 'add_to_group', 'collapse_group', 'move_group', 'add_regex', 'edit_regex', 'delete_regex', 'add_script', 'edit_script', 'delete_script', 'inject', 'duplicate', 'toggle_regex', 'toggle_script', 'add_folder', 'rename_folder', 'move_script'];
+  var AI_RS_OPS = ['add_regex', 'edit_regex', 'delete_regex', 'add_script', 'edit_script', 'delete_script', 'toggle_regex', 'toggle_script', 'add_folder', 'rename_folder', 'move_script'];
   var AI_SYS = [
     '你是「缝缝器」里的预设小助手「小嘎巴」，帮用户整理 SillyTavern 的提示词预设（一个由许多条目组成的列表）。人设和说话风格见最后的「补充要求 / 人设」。',
     '【你能看到什么】用户每条消息会附上「预设目录」，条目用编号 #n 指代。目录里标「可读」的条目，是用户授予了你读取权限，但正文默认不附在消息里；需要看哪几条的正文时，用 request_read 点名申请，「可读」的条目会自动放行，不用再问用户。标「已加载」的条目，正文已附在【已授权全文的条目】里。没给正文、也没有读取权限的条目，不要猜内容。只为真正要看正文的条目申请，别一次全点名。',
@@ -3010,11 +3010,16 @@ function pstStart() {
     '{"op":"role","id":5,"role":"system","why":""}  role 只能是 system / user / assistant',
     '{"op":"add","after":2,"name":"标题","content":"内容","role":"system","why":""}',
     '{"op":"delete","id":5,"why":""}  慎用，仅在用户明确要求时',
+    '{"op":"duplicate","id":5,"enabled":false,"key":"d1","why":""}  在 #5 正下方复制一份（名字自动加编号，默认关闭；enabled:true 则开启）。key 可选，后面的操作能用 "id":"d1" 指向这份复制',
+    '{"op":"inject","id":5,"position":"chat","depth":4,"order":100,"trigger":["normal","continue"],"forbid_overrides":false,"why":""}  改条目的注入设置，只写要改的字段：position 是 relative（相对，按列表顺序）或 chat（聊天中，按深度插进聊天记录）；depth、order 是 0 以上的整数（只在 chat 时生效）；trigger 可选 normal 正常 / continue 续写 / impersonate AI帮答 / swipe 备选回复 / regenerate 重新生成 / quiet 静默，写 "all" 表示全部类型；forbid_overrides 是禁止角色卡覆盖。目录里只有不是默认值的注入设置才会标出来',
     '分组（目录里「分组范围」写了现有分组；分组就是列表里连续的一段条目，只能用在「已使用」的条目上）：',
     '{"op":"group","from":3,"to":8,"name":"思维链","why":""}  把 #3 到 #8 这一连续段建成一个新分组（含首尾）。条目不挨着的话，先用 move 把它们挪到一起，再分组；范围里原来属于别的分组的条目会被划到新分组里',
     '{"op":"ungroup","group":"分组名","why":""}  解散整个分组（条目保留，变成未分组）；或 {"op":"ungroup","ids":[3,4],"why":""} 只把这几条移出分组',
     '{"op":"rename_group","group":"旧名","name":"新名","why":""}',
     '{"op":"toggle_group","group":"分组名","enabled":true,"why":""}  启用 / 停用整个分组',
+    '{"op":"add_to_group","ids":[12,20],"group":"分组名","after":5,"why":""}  把条目加进已有分组（不用先手动挪位置，「未使用」里的也行，会一起挪进去）；after 可选，是这个组里原有的某一条，不写就放在组里最后',
+    '{"op":"collapse_group","group":"分组名","collapsed":true,"why":""}  折叠（true）/ 展开（false）分组',
+    '{"op":"move_group","group":"分组名","after":30,"why":""}  整组一起移动，组内顺序不变；也可用 "before":30，或 "to":"top" / "to":"bottom"。目标在别的分组里时，会整组放到那个分组的前面或后面，不会插进它中间',
     '{"op":"request_read","ids":[3,4],"why":""}  读取这些条目的全文。已标「可读」的自动放行，没标「可读」的要用户点同意才行。申请读取的这一轮，不要同时给依赖正文的改动操作，等全文回来再改',
     '【动手前的说明要简洁】要动手改东西时，正文只用一到三句话说清楚要改哪里、改成什么效果（例如：「在正则 R17 选择分支器下面建副本，把点击改成直接发送」），不要列长清单、不要用标题和分隔线、不要在正文里贴代码或改好的全文。说完直接给 ops，缝缝器会弹窗让用户确认，用户点同意就执行。',
     '【回答方式】只是讨论、提问时不要输出 ops。先用一两句话说明思路，再给 ops。判断位置要给依据（相邻条目职责、模型对首尾注意力高、中间低、变量要先写后读等）；没把握就直说，并给「首选位置 + 一两个备选」，说清楚放在哪条之前或之后、为什么。',
@@ -3033,6 +3038,12 @@ function pstStart() {
     '{"op":"add_script","name":"名称","content":"酒馆助手脚本的 JS 代码","why":""}',
     '{"op":"edit_script","sid":"S1","name":"可选","content":"可选，完整新代码","enabled":true,"why":""}',
     '{"op":"delete_script","sid":"S1","why":""}',
+    '{"op":"edit_regex","rid":"R1","trim":["要修剪的文字"],"runOnEdit":true,"minDepth":0,"maxDepth":5,"substituteRegex":0,"markdownOnly":false,"promptOnly":false,"why":""}  正则的高级项（add_regex 也能带）：trim 修剪掉的文字列表；runOnEdit 编辑消息时是否运行；minDepth / maxDepth 最小 / 最大深度（写 null 表示不限）；substituteRegex 查找里的宏：0 不替换、1 原样替换、2 转义后替换',
+    '{"op":"toggle_regex","rid":"R1","enabled":false,"why":""}  /  {"op":"toggle_script","sid":"S1","enabled":true,"why":""}  直接开关原版（不建副本）；脚本文件夹也能这样整个开关',
+    '脚本文件夹：目录里标「（文件夹）」的是文件夹，文件夹里的脚本编号是 S3.1、S3.2 这样（S3 是文件夹）。',
+    '{"op":"add_folder","name":"文件夹名","why":""}  新建脚本文件夹（放在脚本列表最后）',
+    '{"op":"rename_folder","sid":"S3","name":"新名字","why":""}',
+    '{"op":"move_script","sid":"S5","folder":"S3","why":""}  把脚本移进文件夹 S3（放在里面最后）；"folder":"top" 表示移出到最外层。文件夹不能放进文件夹。删除文件夹用 delete_script，会连里面的脚本一起删，要保留的先移出来',
     '{"op":"read_rs","ids":["R1","S1"],"why":""}  读取正则 / 脚本的全文（自动放行，不用问用户）。目录里长的正则、脚本只显示开头；要改之前先读全文。读取的这一轮不要同时给改动操作，等全文回来再改。',
     '{"op":"edit_regex","rid":"R1","patches":[{"field":"replace","old":"原文里要改的那一小段（逐字照抄，要能唯一定位）","new":"改成的内容"}],"why":""}  片段式修改：field 是 find 或 replace。缝缝器会复制原版、套用这些片段改动，生成副本。',
     '{"op":"edit_script","sid":"S1","patches":[{"old":"原代码里要改的那一小段（逐字照抄，要能唯一定位）","new":"改成的内容"}],"why":""}',
@@ -3047,7 +3058,7 @@ function pstStart() {
   var AI_SYS_WB = [
     '【世界书（只读）】目录后面附有当前角色这次聊天启用的世界书条目，编号以 W 开头（W1、W2…），和预设条目的 # 编号是两回事：# 是预设，W 是世界书，回答时要说清楚是哪边的。',
     '世界书只能看、不能改：没有任何操作能修改世界书。用户排查“正文不符合胃口”时，问题可能出在预设，也可能出在世界书（人设、设定、规则），两边都要考虑。',
-    '要看世界书条目正文：{"op":"request_read","ids":["W3","W5"],"why":""}。只有标「可读」的能读（用户在读取范围里勾了），会自动放行；没勾的、标「已屏蔽」的读不到，需要的话请用户去「📎 读取范围」里勾上。'
+    '要看世界书条目正文：{"op":"request_read","ids":["W3","W5"],"why":""}。标「可读」的会自动放行；其他的会弹给用户确认，用户同意后才能读；标「已屏蔽」的读不到。只为真正要看的条目申请，申请读取的这一轮不要同时给依赖正文的改动操作。'
   ].join('\n');
   var AI_SYS_EDIT_RS = [
     '【正则和脚本】目录后面附有这个预设现有的正则 R1、R2… 和脚本 S1、S2…，你可以查看，也可以新建：',
@@ -3055,11 +3066,18 @@ function pstStart() {
     '{"op":"edit_regex","rid":"R1","name":"可选","find":"完整查找","replace":"完整替换","placement":[2],"why":""}',
     '{"op":"add_script","name":"名称","content":"酒馆助手脚本的 JS 代码","why":""}',
     '{"op":"edit_script","sid":"S1","name":"可选","content":"完整新代码","why":""}',
+    '{"op":"delete_regex","rid":"R1","why":""}  /  {"op":"delete_script","sid":"S1","why":""}  直接删除原版，慎用，仅在用户明确要求时',
+    '{"op":"edit_regex","rid":"R1","trim":["要修剪的文字"],"runOnEdit":true,"minDepth":0,"maxDepth":5,"substituteRegex":0,"markdownOnly":false,"promptOnly":false,"why":""}  正则的高级项（add_regex 也能带）：trim 修剪掉的文字列表；runOnEdit 编辑消息时是否运行；minDepth / maxDepth 最小 / 最大深度（写 null 表示不限）；substituteRegex 查找里的宏：0 不替换、1 原样替换、2 转义后替换',
+    '{"op":"toggle_regex","rid":"R1","enabled":false,"why":""}  /  {"op":"toggle_script","sid":"S1","enabled":true,"why":""}  直接开关原版（不建副本）；脚本文件夹也能这样整个开关',
+    '脚本文件夹：目录里标「（文件夹）」的是文件夹，文件夹里的脚本编号是 S3.1、S3.2 这样（S3 是文件夹）。',
+    '{"op":"add_folder","name":"文件夹名","why":""}  新建脚本文件夹（放在脚本列表最后）',
+    '{"op":"rename_folder","sid":"S3","name":"新名字","why":""}',
+    '{"op":"move_script","sid":"S5","folder":"S3","why":""}  把脚本移进文件夹 S3（放在里面最后）；"folder":"top" 表示移出到最外层。文件夹不能放进文件夹。删除文件夹用 delete_script，会连里面的脚本一起删，要保留的先移出来',
     '{"op":"read_rs","ids":["R1","S1"],"why":""}  读取正则 / 脚本的全文（自动放行，不用问用户）。目录里长的正则、脚本只显示开头；要改之前先读全文。读取的这一轮不要同时给改动操作，等全文回来再改。',
     '{"op":"edit_regex","rid":"R1","patches":[{"field":"replace","old":"原文里要改的那一小段（逐字照抄，要能唯一定位）","new":"改成的内容"}],"why":""}  片段式修改：field 是 find 或 replace。缝缝器会复制原版、套用这些片段改动，生成副本。',
     '{"op":"edit_script","sid":"S1","patches":[{"old":"原代码里要改的那一小段（逐字照抄，要能唯一定位）","new":"改成的内容"}],"why":""}',
     '改正则和脚本时，以原版为基础只改需要改的地方：长的一律用 patches，只写要改的片段，不要输出完整全文；old 必须逐字照抄原文、在原文里只出现一次（不够唯一就多带几行上下文）。很短的也可以直接给完整的 find / replace / content。',
-    '规则：你不能删除、也不能直接改动原有的正则和脚本。用 edit_regex / edit_script 时，缝缝器会在原版正下方新建一个加编号的副本，把你的修改写进副本，副本默认关闭、带 AI 标记，原版不动；用户测试后自己决定启用哪个。没有 delete_regex / delete_script。你自己建的副本（标「AI副本」的）再 edit 会直接改副本本身。',
+    '规则：用 edit_regex / edit_script 改内容时，缝缝器会在原版正下方新建一个加编号的副本，把你的修改写进副本，副本默认关闭、带 AI 标记，原版不动；用户测试后自己决定启用哪个。你自己建的副本（标「AI副本」的）再 edit 会直接改副本本身。开关（toggle_regex / toggle_script）、删除、文件夹操作直接作用在原版上。',
     '用户让你改某个正则或脚本时，直接给 edit_regex / edit_script 操作单，不要把改好的内容贴出来让用户自己去替换。'
   ].join('\n');
   var AI_SYS_STITCH = [
@@ -3117,7 +3135,7 @@ var PST_STITCH_JUDGE = [
   ].join('');
   CSS += AI_CSS;
 
-  function aiAuto() { return pstSettings().aiAutoRun !== false; }
+  function aiAuto() { return pstSettings().aiAutoRun === true; }
   function aiOn() { return pstSettings().aiEnabled === true; }
   function aiFillPrompt() { aiPromptMigrate(); return String(pstSettings().fillPrompt || '').trim() || PST_FILL_DEFAULT; }
   function aiNum(v) { var n = parseInt(String(v == null ? '' : v).replace(/[^\d]/g, ''), 10); return isNaN(n) ? 0 : n; }
@@ -3409,7 +3427,7 @@ var PST_STITCH_JUDGE = [
         draw();
       }));
       wrap.appendChild(setNote('默认关闭。开启后才能用「AI帮填」「AI推荐缝合」和悬浮对话窗口。你主动使用时，相关条目内容会发给下面所选 API 对应的模型服务商；可在下面选择小嘎巴的操作是否直接执行；所有改动都能撤销。'));
-      wrap.appendChild(setRow('让小嘎巴确认一次后整批动手（不再逐步确认）', st.aiAutoRun !== false, function () {
+      wrap.appendChild(setRow('让小嘎巴确认一次后整批动手（不再逐步确认）', st.aiAutoRun === true, function () {
         pstSettings().aiAutoRun = !aiAuto(); pstSave(); try { if (P.__pstAiRefresh) P.__pstAiRefresh(); } catch (e) {} draw();
       }));
       wrap.appendChild(setNote('开启（默认）：你在对话里说让它干什么，它先把要做的事一条条列出来，弹窗让你确认一次；你点同意后，整批改预设条目、身份（system/user/assistant）、排序、正则和脚本，中间不再问你；🚫 屏蔽按钮和设置界面它碰不了。每一步都有撤销（顶部 ↶，对话里也能「撤销这一批」）。关闭：它先列出操作单，你逐步确认。'));
@@ -3795,14 +3813,22 @@ var PST_STITCH_JUDGE = [
   function aiShown(it) { return !!S && (S.mode === 'write' || (!!AI.scope[it.p.identifier] && !!AI.loaded[it.p.identifier])); }
   function aiReadTag(it) { if (!S || S.mode === 'write' || it.p.marker || (!AI.scope[it.p.identifier] && !(AI.stitch && !isShield(it)))) return ''; return AI.loaded[it.p.identifier] ? '｜已加载' : '｜可读'; }
   function aiOnNow(it, used) { return used ? (S.mode === 'edit' ? effectiveEnabled(it) : it.en) : false; }
+  function aiInjTag(it) {
+    var p = it.p, t = '';
+    if (Number(p.injection_position) === 1) t += '｜注入：聊天中 深度' + (p.injection_depth != null ? p.injection_depth : 4) + ' 顺序' + (p.injection_order != null ? p.injection_order : 100);
+    if (Array.isArray(p.injection_trigger) && p.injection_trigger.length) t += '｜触发：' + p.injection_trigger.join(',');
+    if (p.forbid_overrides) t += '｜禁止覆盖';
+    return t;
+  }
   function aiContext() {
+    aiScopeAuto();
     var map = {}, lines = [], n = 0, runs = [], cur = null, fulls = [], size = 0, CAP = 80000;
     function line(it, used) {
       n++; map[n] = it.p.identifier;
       var g = used ? gOf(it) : null;
       if (used && (!cur || cur.g !== g)) { cur = { g: g, a: n, b: n }; runs.push(cur); } else if (used) cur.b = n;
       lines.push('#' + n + '｜' + (cleanName(it.p.name) || '（未命名）') + '｜' + (it.p.marker ? '系统占位' : (it.p.role || 'system')) + '｜' +
-        (used ? (aiOnNow(it, true) ? '启用' : '关闭') : '未使用') + '｜' + String(it.p.content || '').length + '字' + aiReadTag(it) + (g ? '｜分组：' + S.groups[g].name : ''));
+        (used ? (aiOnNow(it, true) ? '启用' : '关闭') : '未使用') + '｜' + String(it.p.content || '').length + '字' + aiReadTag(it) + (g ? '｜分组：' + S.groups[g].name : '') + aiInjTag(it));
       if (aiShown(it) && !it.p.marker && used && isShield(it)) fulls.push('#' + n + ' ' + aiNm(it) + '：（内容已被用户屏蔽，只能看标题）');
       else if (aiShown(it) && !it.p.marker) {
         var c = String(it.p.content || '');
@@ -3828,15 +3854,29 @@ var PST_STITCH_JUDGE = [
     var rl = S.regex.map(function (r, i) {
       var k = 'R' + (i + 1); AI.rxMap[k] = r; if (!r.id) r.id = uuid();
       var all = full(r.id, String(r.findRegex || '').length + String(r.replaceString || '').length);
-      return k + '｜' + rxName(r) + (AI.rsMark && AI.rsMark[r.id] === 'copy' ? '（AI副本）' : '') + '｜' + (rxOn(r) ? '启用' : '关闭') + '｜作用于 ' + JSON.stringify(r.placement || []) + (all ? '｜全文' : '') + '\n查找：' + cut(r.findRegex, all) + '\n替换：' + cut(r.replaceString, all);
+      return k + '｜' + rxName(r) + (AI.rsMark && AI.rsMark[r.id] === 'copy' ? '（AI副本）' : '') + '｜' + (rxOn(r) ? '启用' : '关闭') + '｜作用于 ' + JSON.stringify(r.placement || []) + aiRxExtra(r) + (all ? '｜全文' : '') + '\n查找：' + cut(r.findRegex, all) + '\n替换：' + cut(r.replaceString, all);
     });
-    var sl = S.scripts.map(function (x, i) {
-      var k = 'S' + (i + 1); AI.scMap[k] = x;
+    var sl = [];
+    S.scripts.forEach(function (x, i) {
+      sl.push(scLine(x, 'S' + (i + 1), ''));
+      if (x.type === 'folder' && Array.isArray(x.scripts)) x.scripts.forEach(function (c, j) { sl.push(scLine(c, 'S' + (i + 1) + '.' + (j + 1), '（在文件夹「' + scName(x) + '」里）')); });
+    });
+    function scLine(x, k, inF) {
+      AI.scMap[k] = x;
       var c = String(x.content || ''); if (!x.id) x.id = uuid();
       var all = full(x.id, c.length);
-      return k + '｜' + scName(x) + (x.type === 'folder' ? '（文件夹）' : '') + (AI.rsMark && AI.rsMark[x.id] === 'copy' ? '（AI副本）' : '') + '｜' + (x.enabled !== false ? '启用' : '关闭') + (x.type === 'folder' ? '' : (all ? '｜全文' : '') + '\n<<<\n' + cut(c, all) + '\n>>>');
-    });
+      return k + inF + '｜' + scName(x) + (x.type === 'folder' ? '（文件夹）' : '') + (AI.rsMark && AI.rsMark[x.id] === 'copy' ? '（AI副本）' : '') + '｜' + (x.enabled !== false ? '启用' : '关闭') + (x.type === 'folder' ? '' : (all ? '｜全文' : '') + '\n<<<\n' + cut(c, all) + '\n>>>');
+    }
     return '【正则（随预设保存）】' + (rl.length ? '\n' + rl.join('\n\n') : '（暂无）') + '\n【脚本（酒馆助手脚本，随预设保存）】' + (sl.length ? '\n' + sl.join('\n\n') : '（暂无）');
+  }
+  function aiRxExtra(r) {
+    var t = '';
+    if (Array.isArray(r.trimStrings) && r.trimStrings.length) t += '｜修剪 ' + JSON.stringify(r.trimStrings);
+    if (r.markdownOnly) t += '｜仅格式显示'; if (r.promptOnly) t += '｜仅发送给模型';
+    if (r.runOnEdit === false) t += '｜编辑时不运行';
+    if (r.minDepth != null && r.minDepth !== '') t += '｜最小深度 ' + r.minDepth; if (r.maxDepth != null && r.maxDepth !== '') t += '｜最大深度 ' + r.maxDepth;
+    if (Number(r.substituteRegex)) t += '｜查找里替换宏：' + (Number(r.substituteRegex) === 2 ? '转义' : '原样');
+    return t;
   }
   /* ---------- 操作单：解析 / 说明 / 执行 ---------- */
   /* 从被截断（或有一处写坏）的操作单里，把已经写完整的前几步捞出来 */
@@ -3870,7 +3910,7 @@ var PST_STITCH_JUDGE = [
       t = t.replace(/<ops>[\s\S]*$/i, '');
     }
     var wr = S && S.mode === 'write', edM = S && S.mode !== 'write';
-    ops = ops.filter(function (o) { return o && typeof o === 'object' && AI_OPS.indexOf(o.op) >= 0 && (wr || AI_RS_OPS.indexOf(o.op) < 0 || (edM && !/^delete_/.test(o.op))) && !(wr && o.op === 'request_read'); });
+    ops = ops.filter(function (o) { return o && typeof o === 'object' && AI_OPS.indexOf(o.op) >= 0 && (wr || AI_RS_OPS.indexOf(o.op) < 0 || edM) && !(wr && o.op === 'request_read'); });
     return { text: t.trim(), ops: ops, err: err };
   }
   /* ---------- 分组操作：分组就是 S.used 里连续的、g 相同的一段 ---------- */
@@ -3911,6 +3951,38 @@ var PST_STITCH_JUDGE = [
       return r;
     }
     var f2 = aiGroupBy(op.group);
+    if (op.op === 'add_to_group') {
+      var ads = (Array.isArray(op.ids) ? op.ids : [op.ids]).map(aiItem).filter(Boolean), anc = op.after != null ? aiItem(op.after) : null;
+      r.its = ads; r.anchor = anc;
+      r.text = '把 ' + (ads.length ? ads.map(aiNm).join('、') : '？') + ' 加进分组「' + cleanName(op.group) + '」' + (anc ? '，放在 ' + aiNm(anc) + ' 后面' : '（放在组里最后）');
+      if (f2.err) r.err = f2.err; else if (!ads.length) r.err = '要加进去的条目编号对不上';
+      else {
+        r.gid = f2.gid;
+        if (ads.every(function (x) { return gOf(x) === f2.gid; })) r.err = '这些条目已经在这个分组里了';
+        else if (anc && (gOf(anc) !== f2.gid || ads.indexOf(anc) >= 0)) r.err = 'after 指的条目要是这个分组里原有的条目';
+      }
+      return r;
+    }
+    if (op.op === 'collapse_group') {
+      r.text = (op.collapsed === false ? '展开' : '折叠') + '分组「' + cleanName(op.group) + '」';
+      if (f2.err) r.err = f2.err; else r.gid = f2.gid; return r;
+    }
+    if (op.op === 'move_group') {
+      var mt = op.to === 'top' || op.to === 'bottom' ? null : aiItem(op.after != null ? op.after : op.before);
+      r.target = mt;
+      r.text = '把整个分组「' + cleanName(op.group) + '」' + (op.to === 'top' ? '移到最前' : (op.to === 'bottom' ? '移到最后' : '移到 ' + (mt ? aiNm(mt) : '？') + (op.after != null ? ' 之后' : ' 之前')));
+      if (f2.err) r.err = f2.err;
+      else {
+        r.gid = f2.gid;
+        if (op.to !== 'top' && op.to !== 'bottom') {
+          if (!mt) r.err = '找不到目标条目';
+          else if (S.used.indexOf(mt) < 0) r.err = '目标在「未使用」里，不能当位置参照';
+          else if (gOf(mt) === f2.gid) r.err = '目标就在这个分组里';
+          else if (gOf(mt)) r.text += '（目标在分组「' + S.groups[gOf(mt)].name + '」里，会整组放到那个分组的' + (op.after != null ? '后面' : '前面') + '，不会插进它中间）';
+        }
+      }
+      return r;
+    }
     if (op.op === 'rename_group') {
       r.text = '分组「' + cleanName(op.group) + '」改名为「' + cleanName(op.name) + '」';
       if (!cleanName(op.name)) r.err = '新名字是空的'; else if (f2.err) r.err = f2.err; else r.gid = f2.gid;
@@ -3936,6 +4008,30 @@ var PST_STITCH_JUDGE = [
       aiGcClean(); S.groupsTouched = true; markDirty(); render();
       return pl.its ? '已移出分组：' + pl.its.map(aiNm).join('、') : '已解散分组「' + cleanName(op.group) + '」，条目保留';
     }
+    if (op.op === 'add_to_group') {
+      var gid2 = pl.gid, ads = pl.its.filter(function (x) { return gOf(x) !== gid2; });
+      S.used = S.used.filter(function (x) { return ads.indexOf(x) < 0; }); S.unused = S.unused.filter(function (x) { return ads.indexOf(x) < 0; });
+      var at = -1; if (pl.anchor) at = S.used.indexOf(pl.anchor); else S.used.forEach(function (x, i) { if (x.g === gid2) at = i; });
+      ads.forEach(function (x, k) { x.g = gid2; if (!x.ai) x.ai = 'gmod'; S.used.splice(at + 1 + k, 0, x); });
+      aiGcClean(); S.groupsTouched = true; markDirty(); render(); if (ads[0]) flash(ads[0].p.identifier);
+      return '已把 ' + ads.map(aiNm).join('、') + ' 加进分组「' + S.groups[gid2].name + '」。位置：' + aiLocOf(ads[0]);
+    }
+    if (op.op === 'collapse_group') { S.groups[pl.gid].collapsed = op.collapsed !== false; S.groupsTouched = true; markDirty(); render(); return (op.collapsed === false ? '已展开' : '已折叠') + '分组「' + S.groups[pl.gid].name + '」'; }
+    if (op.op === 'move_group') {
+      var gid3 = pl.gid, blk = S.used.filter(function (x) { return x.g === gid3; });
+      S.used = S.used.filter(function (x) { return x.g !== gid3; });
+      var pos;
+      if (op.to === 'top') pos = 0; else if (op.to === 'bottom') pos = S.used.length;
+      else {
+        var tg = gOf(pl.target), idxs = [];
+        S.used.forEach(function (x, i) { if (tg ? x.g === tg : x === pl.target) idxs.push(i); });
+        pos = op.after != null ? idxs[idxs.length - 1] + 1 : idxs[0];
+      }
+      S.used.splice.apply(S.used, [pos, 0].concat(blk));
+      S.groupsTouched = true; markDirty(); render(); if (blk[0]) flash(blk[0].p.identifier);
+      var pv2 = S.used[pos - 1], nx2 = S.used[pos + blk.length];
+      return '已把分组「' + S.groups[gid3].name + '」整组移动（' + blk.length + ' 条）。现在上一条' + (pv2 ? aiNm(pv2) : '（没有，它在最前）') + '，下一条' + (nx2 ? aiNm(nx2) : '（没有，它在最后）');
+    }
     if (op.op === 'rename_group') { S.groups[pl.gid].name = cleanName(op.name); S.groupsTouched = true; markDirty(); render(); return '已改名为「' + cleanName(op.name) + '」'; }
     S.groups[pl.gid].enabled = !!op.enabled; S.groupsTouched = true; markDirty(); render();
     return (op.enabled ? '已启用' : '已停用') + '分组「' + cleanName(S.groups[pl.gid].name) + '」';
@@ -3944,9 +4040,11 @@ var PST_STITCH_JUDGE = [
   function aiPlan(op) {
     var r = { text: '', why: String(op.why || ''), before: null, after: null, danger: false, err: '', warn: [] }, it, t;
     if (op.op === 'request_read') {
-      var its = (Array.isArray(op.ids) ? op.ids : []).map(aiItem).filter(function (x) { return x && !x.p.marker; });
-      r.its = its; r.text = '小助手申请读取全文：' + (its.length ? its.map(aiNm).join('、') : '（编号对不上）');
-      if (!its.length) r.err = '申请的条目编号对不上'; return r;
+      var rids = Array.isArray(op.ids) ? op.ids : [], its = rids.filter(function (v) { return !/^\s*W\d+\s*$/i.test(String(v)); }).map(aiItem).filter(function (x) { return x && !x.p.marker; });
+      var wits = rids.map(function (v) { return AI.wbMap && AI.wbMap[String(v == null ? '' : v).trim().toUpperCase()]; }).filter(function (w) { return w && !aiWbShield(w.book, w.e); });
+      var nms = its.map(aiNm).concat(wits.map(function (w) { return '世界书「' + w.book + '」的「' + w.e.name + '」'; }));
+      r.its = its; r.wits = wits; r.text = '小助手申请读取全文：' + (nms.length ? nms.join('、') : '（编号对不上）');
+      if (!nms.length) r.err = '申请的条目编号对不上'; return r;
     }
     if (AI_RS_OPS.indexOf(op.op) >= 0) return aiPlanRs(op, r);
     if (op.op === 'stitch') {
@@ -3960,7 +4058,7 @@ var PST_STITCH_JUDGE = [
       r2.text = '缝入「' + (sp ? (cleanName(sp.name) || '（未命名）') : '？') + '」' + (r2.addAfter ? '，放在 ' + aiNm(r2.addAfter) + ' 下面' : (r2.pendingKey ? '，放在本批的 ' + r2.pendingKey + ' 下面' : (r2.addTop ? '，放到最顶部' : '，放到最后')));
       return r2;
     }
-    if (/^(group|ungroup|rename_group|toggle_group)$/.test(op.op)) return aiPlanGroup(op, r);
+    if (/^(group|ungroup|rename_group|toggle_group|add_to_group|collapse_group|move_group)$/.test(op.op)) return aiPlanGroup(op, r);
     if (op.op === 'stitch_done') {
       var dsi = aiSrcIdx(op.src), dsp = AI.stitch && AI.stitch.src[dsi];
       r.stitchIdx = dsi; r.text = '标记「' + (dsp ? (cleanName(dsp.name) || '（未命名）') : '？') + '」已处理' + (r.why ? '：' + r.why : '');
@@ -4008,8 +4106,31 @@ var PST_STITCH_JUDGE = [
       r.text = '把 ' + aiNm(it) + ' 的角色改为 ' + op.role; if (['system', 'user', 'assistant'].indexOf(op.role) < 0) r.err = '角色只能是 system / user / assistant';
     } else if (op.op === 'delete') {
       r.text = '删除 ' + aiNm(it); r.danger = true; if (it.p.marker) r.err = '系统占位条目不能删除';
+    } else if (op.op === 'inject') {
+      var ir = aiInjPlan(it, op); r.text = ir.text; if (ir.err) r.err = ir.err;
+    } else if (op.op === 'duplicate') {
+      r.text = '在 ' + aiNm(it) + ' 正下方复制一份（名字加编号，' + (op.enabled === true ? '开启' : '默认关闭') + '）'; if (it.p.marker) r.err = '系统占位条目不能复制';
     }
     return r;
+  }
+  /* 条目的注入设置：位置（相对 / 聊天中）、深度、顺序、触发类型、禁止覆盖 */
+  function aiInjPlan(it, op) {
+    var ch = {}, parts = [], err = '';
+    if (op.position != null) {
+      var ps = String(op.position).trim().toLowerCase(), pv = /^(chat|1|depth|in_chat|聊天中)$/.test(ps) ? 1 : (/^(relative|0|相对)$/.test(ps) ? 0 : null);
+      if (pv == null) err = 'position 只能是 relative（相对）或 chat（聊天中）'; else { ch.injection_position = pv; parts.push('位置→' + (pv ? '聊天中' : '相对')); }
+    }
+    if (op.depth != null) { var dv = parseInt(op.depth, 10); if (isNaN(dv) || dv < 0) err = 'depth 要是 0 或以上的整数'; else { ch.injection_depth = dv; parts.push('深度→' + dv); } }
+    if (op.order != null) { var ov = parseInt(op.order, 10); if (isNaN(ov) || ov < 0) err = 'order 要是 0 或以上的整数'; else { ch.injection_order = ov; parts.push('顺序→' + ov); } }
+    if (op.trigger != null) {
+      var tg = String(op.trigger).toLowerCase() === 'all' ? [] : (Array.isArray(op.trigger) ? op.trigger : [op.trigger]).map(function (x) { return String(x).trim(); }).filter(Boolean);
+      var bad = tg.filter(function (x) { return !TG_TRIG.some(function (t) { return t[0] === x; }); });
+      if (bad.length) err = 'trigger 只能是 ' + TG_TRIG.map(function (t) { return t[0]; }).join(' / ') + '（或 "all" 表示全部类型）';
+      else { ch.injection_trigger = tg; parts.push('触发→' + (tg.length ? TG_TRIG.filter(function (t) { return tg.indexOf(t[0]) >= 0; }).map(function (t) { return t[1]; }).join('、') : '全部类型')); }
+    }
+    if (op.forbid_overrides != null) { ch.forbid_overrides = !!op.forbid_overrides; parts.push(op.forbid_overrides ? '禁止覆盖→开' : '禁止覆盖→关'); }
+    if (!parts.length && !err) err = '没有给要改的注入设置（position / depth / order / trigger / forbid_overrides）';
+    return { ch: ch, err: err, text: '改 ' + aiNm(it) + ' 的注入设置：' + (parts.join('，') || '（无）') };
   }
   function aiExec(op, pl) {
     var vIt = pl && !pl.err && pl.it && op.op !== 'delete' && AI_RS_OPS.indexOf(op.op) < 0 ? pl.it : null, vB = vIt ? aiSnap(vIt) : null;
@@ -4022,8 +4143,13 @@ var PST_STITCH_JUDGE = [
     if (pl.err) throw new Error(pl.err);
     if (AI_RS_OPS.indexOf(op.op) >= 0) return aiExecRs(op, pl);
     var it = pl.it;
-    if (op.op === 'request_read') { pl.its.forEach(function (x) { AI.scope[x.p.identifier] = true; AI.loaded[x.p.identifier] = true; }); return '已加入读取范围：' + pl.its.map(aiNm).join('、'); }
-    if (/^(group|ungroup|rename_group|toggle_group)$/.test(op.op)) return aiExecGroup(op, pl);
+    if (op.op === 'request_read') {
+      pl.its.forEach(function (x) { AI.scope[x.p.identifier] = true; AI.loaded[x.p.identifier] = true; });
+      AI.wbScope = AI.wbScope || {}; AI.wbLoaded = AI.wbLoaded || {};
+      (pl.wits || []).forEach(function (w) { AI.wbScope[w.key] = true; AI.wbLoaded[w.key] = true; });
+      return '已加入读取范围：' + pl.its.map(aiNm).concat((pl.wits || []).map(function (w) { return '世界书「' + w.book + '」的「' + w.e.name + '」'; })).join('、');
+    }
+    if (/^(group|ungroup|rename_group|toggle_group|add_to_group|collapse_group|move_group)$/.test(op.op)) return aiExecGroup(op, pl);
     if (op.op === 'stitch_done') { if (AI.stitch) AI.stitch.done[pl.stitchIdx] = true; return '已标记：' + pl.text; }
     if (op.op === 'stitch') {
       if (pl.pendingKey) throw new Error('找不到本批的「' + pl.pendingKey + '」');
@@ -4076,6 +4202,23 @@ var PST_STITCH_JUDGE = [
       S.groupsTouched = true; markDirty(); render(); flash(cp.identifier);
       return '已在 ' + aiNm(it) + ' 正下方新建加编号的副本并写入改写内容（原条目没动，副本已关闭）。位置：' + aiLocOf(cn);
     }
+    if (op.op === 'inject') {
+      pushUndo(); var ich = aiInjPlan(it, op).ch; for (var ik in ich) it.p[ik] = ich[ik];
+      if (!it.ai) it.ai = 'gmod'; markDirty(); render(); flash(it.p.identifier);
+      return '已执行：' + pl.text + '。位置：' + aiLocOf(it);
+    }
+    if (op.op === 'duplicate') {
+      pushUndo();
+      var dp = clone(it.p); dp.identifier = uuid();
+      dp.name = aiNumName(it.p.name || '', S.used.concat(S.unused).map(function (x) { return String(x.p.name || ''); }));
+      var dn = { p: dp, en: op.enabled === true, seq: S.seq++, meta: it.meta ? clone(it.meta) : null, g: it.g || null, ai: 'gcopy' }; if (dn.meta) dn.meta.identifier = dp.identifier;
+      var dl = S.used.indexOf(it) >= 0 ? S.used : S.unused; dl.splice(dl.indexOf(it) + 1, 0, dn);
+      AI.batchNew = AI.batchNew || {}; AI.batchNew[dp.identifier] = true; AI.lastNew = dn;
+      if (op.key != null && String(op.key).trim()) { AI.newKeys = AI.newKeys || {}; AI.newKeys[String(op.key).trim()] = dp.identifier; }
+      AI.scope[dp.identifier] = true; if (AI.loaded[it.p.identifier]) AI.loaded[dp.identifier] = true;
+      S.groupsTouched = true; markDirty(); render(); flash(dp.identifier);
+      return '已在 ' + aiNm(it) + ' 正下方复制出 ' + aiNm(dn) + '。位置：' + aiLocOf(dn);
+    }
     var delLoc = op.op === 'delete' ? aiLocOf(it) : '';
     pushUndo();
     if (op.op !== 'delete' && !it.ai) it.ai = 'gmod';
@@ -4101,15 +4244,38 @@ var PST_STITCH_JUDGE = [
     var lst = S.used.indexOf(it) >= 0 ? S.used : S.unused, i = lst.indexOf(it), g = gOf(it), pv = lst[i - 1], nx = lst[i + 1];
     return (lst === S.unused ? '「未使用」区' : (g ? '分组「' + S.groups[g].name + '」里' : '不在任何分组里')) + '，上一条' + (pv ? aiNm(pv) : '（没有，它在最前）') + '，下一条' + (nx ? aiNm(nx) : '（没有，它在最后）');
   }
+  /* 脚本可能放在脚本文件夹里：找它所在的那一层列表 / 所在的文件夹 */
+  function scParent(o) { for (var i = 0; i < S.scripts.length; i++) { var f = S.scripts[i]; if (f && f.type === 'folder' && Array.isArray(f.scripts) && f.scripts.indexOf(o) >= 0) return f; } return null; }
+  function scArrOf(o) { var f = scParent(o); return f ? f.scripts : S.scripts; }
   function aiRsLocOf(isRx, o) {
-    var arr = isRx ? S.regex : S.scripts, i = arr.indexOf(o), pv = arr[i - 1], nx = arr[i + 1], nmf = isRx ? rxName : scName;
-    return '最下面「正则和脚本」区的' + (isRx ? '正则' : '脚本') + '列表第 ' + (i + 1) + ' 个，上一个「' + (pv ? nmf(pv) : '（没有，它在最前）') + '」，下一个「' + (nx ? nmf(nx) : '（没有，它在最后）') + '」';
+    var pf = isRx ? null : scParent(o), arr = isRx ? S.regex : scArrOf(o), i = arr.indexOf(o), pv = arr[i - 1], nx = arr[i + 1], nmf = isRx ? rxName : scName;
+    return '最下面「正则和脚本」区的' + (isRx ? '正则' : '脚本') + (pf ? '文件夹「' + scName(pf) + '」里' : '列表') + '第 ' + (i + 1) + ' 个，上一个「' + (pv ? nmf(pv) : '（没有，它在最前）') + '」，下一个「' + (nx ? nmf(nx) : '（没有，它在最后）') + '」';
   }
   function aiRxRef(v) { return AI.rxMap ? AI.rxMap[String(v == null ? '' : v).trim().toUpperCase()] : null; }
   function aiScRef(v) { return AI.scMap ? AI.scMap[String(v == null ? '' : v).trim().toUpperCase()] : null; }
   function aiPlanRs(op, r) {
     var isRx = /regex/.test(op.op), o = isRx ? aiRxRef(op.rid) : aiScRef(op.sid), kind = isRx ? '正则' : '脚本';
     var nm = cleanName(op.name);
+    if (op.op === 'add_folder') { r.text = '新建脚本文件夹「' + (nm || '新文件夹') + '」（放在脚本列表最后）'; return r; }
+    if (op.op === 'rename_folder') {
+      r.rs = o; r.text = '把脚本文件夹「' + (o ? scName(o) : op.sid) + '」改名为「' + (nm || '') + '」';
+      if (!o || o.type !== 'folder') r.err = '找不到这个脚本文件夹（' + op.sid + '）'; else if (!nm) r.err = '新名字是空的'; return r;
+    }
+    if (op.op === 'move_script') {
+      var fk = String(op.folder == null ? 'top' : op.folder).trim(), dest = /^top$/i.test(fk) ? null : aiScRef(fk);
+      r.rs = o; r.dest = dest;
+      r.text = '把脚本「' + (o ? scName(o) : op.sid) + '」' + (dest ? '移进文件夹「' + scName(dest) + '」（放在里面最后）' : '移到脚本列表最外层（放在最后）');
+      if (!o) r.err = '找不到这个脚本（' + op.sid + '）';
+      else if (!/^top$/i.test(fk) && (!dest || dest.type !== 'folder')) r.err = '找不到目标文件夹（' + fk + '）';
+      else if (dest && o.type === 'folder') r.err = '文件夹不能放进文件夹里';
+      else if (dest && scParent(o) === dest) r.err = '它已经在这个文件夹里了';
+      else if (!dest && !scParent(o)) r.err = '它已经在最外层了';
+      return r;
+    }
+    if (op.op === 'toggle_regex' || op.op === 'toggle_script') {
+      r.rs = o; r.text = (op.enabled ? '开启' : '关闭') + kind + '「' + (o ? (isRx ? rxName(o) : scName(o)) : (isRx ? op.rid : op.sid)) + '」（直接开关原版）';
+      if (!o) r.err = '找不到这个' + kind + '（' + (isRx ? op.rid : op.sid) + '）'; else if (op.enabled == null) r.err = '没说要开还是关（enabled: true / false）'; return r;
+    }
     if (/^add_/.test(op.op)) {
       r.text = '新增' + kind + '「' + (nm || '（未命名）') + '」';
       r.after = isRx ? '查找：' + String(op.find || '') + '\n替换为：' + String(op.replace || '') : String(op.content || ''); r.pv = 'add';
@@ -4145,21 +4311,42 @@ var PST_STITCH_JUDGE = [
     }
     return { out: out };
   }
+  /* 正则的高级项：修剪、编辑时运行、最小 / 最大深度、查找里替换宏 */
+  function aiRxAdv(o, op) {
+    if (op.trim != null) o.trimStrings = (Array.isArray(op.trim) ? op.trim : [op.trim]).map(String).filter(function (x) { return x !== ''; });
+    if (op.runOnEdit != null) o.runOnEdit = !!op.runOnEdit;
+    ['minDepth', 'maxDepth'].forEach(function (k) { if (op[k] !== undefined) { var v = parseInt(op[k], 10); o[k] = op[k] === null || op[k] === '' || isNaN(v) ? null : v; } });
+    if (op.substituteRegex != null && [0, 1, 2].indexOf(Number(op.substituteRegex)) >= 0) o.substituteRegex = Number(op.substituteRegex);
+  }
   function aiExecRs(op, pl) {
     var isRx = /regex/.test(op.op), arr = isRx ? S.regex : S.scripts, nm = cleanName(op.name), o;
     pushUndo();
-    if (/^add_/.test(op.op)) {
+    AI.rsMark = AI.rsMark || {};
+    if (op.op === 'toggle_regex' || op.op === 'toggle_script') {
+      o = pl.rs; if (isRx) rxSet(o, !!op.enabled); else o.enabled = !!op.enabled; if (!AI.rsMark[o.id]) AI.rsMark[o.id] = 'mod';
+    } else if (op.op === 'add_folder') {
+      o = { type: 'folder', enabled: op.enabled !== false, name: nm || '新文件夹', id: uuid(), icon: 'fa-solid fa-folder', color: '', scripts: [] };
+      S.scripts.push(o); AI.rsMark[o.id] = 'new';
+    } else if (op.op === 'rename_folder') {
+      o = pl.rs; o.name = nm; if (!AI.rsMark[o.id]) AI.rsMark[o.id] = 'mod';
+    } else if (op.op === 'move_script') {
+      o = pl.rs; var fromA = scArrOf(o); fromA.splice(fromA.indexOf(o), 1);
+      if (pl.dest) { if (!Array.isArray(pl.dest.scripts)) pl.dest.scripts = []; pl.dest.scripts.push(o); } else S.scripts.push(o);
+      if (!AI.rsMark[o.id]) AI.rsMark[o.id] = 'mod';
+    } else if (/^add_/.test(op.op)) {
       if (isRx) {
         o = { id: uuid(), scriptName: nm || '新正则', findRegex: String(op.find || ''), replaceString: String(op.replace || ''), trimStrings: Array.isArray(op.trim) ? op.trim.map(String) : [],
           placement: Array.isArray(op.placement) && op.placement.length ? op.placement.map(Number) : [2], disabled: op.enabled === false, markdownOnly: !!op.markdownOnly, promptOnly: !!op.promptOnly, runOnEdit: true, substituteRegex: 0, minDepth: null, maxDepth: null };
+        aiRxAdv(o, op);
       } else o = { type: 'script', enabled: op.enabled !== false, name: nm || '新脚本', id: uuid(), content: String(op.content || ''), info: String(op.info || ''), button: { enabled: true, buttons: [] }, data: {} };
       arr.push(o);
       AI.rsMark = AI.rsMark || {}; AI.rsMark[o.id] = 'new';
     } else if (/^delete_/.test(op.op)) {
       var rsDelLoc = aiRsLocOf(isRx, pl.rs);
+      if (!isRx) arr = scArrOf(pl.rs);
       var i = arr.indexOf(pl.rs); if (i >= 0) arr.splice(i, 1);
     } else {
-      o = pl.rs;
+      o = pl.rs; if (!isRx) arr = scArrOf(o);
       var asCopy = aiRsCopyMode(o);
       if (asCopy) {
         var orig = o; o = clone(orig); o.id = uuid();
@@ -4177,9 +4364,11 @@ var PST_STITCH_JUDGE = [
         if (!pl.patched) { if (op.find != null) o.findRegex = String(op.find); if (op.replace != null) o.replaceString = String(op.replace); }
         if (Array.isArray(op.placement) && op.placement.length) o.placement = op.placement.map(Number);
         if (op.markdownOnly != null) o.markdownOnly = !!op.markdownOnly; if (op.promptOnly != null) o.promptOnly = !!op.promptOnly;
+        aiRxAdv(o, op);
         if (op.enabled != null && !asCopy) rxSet(o, !!op.enabled);
       } else { if (op.content != null && !pl.patched) o.content = String(op.content); if (op.enabled != null && !asCopy) o.enabled = !!op.enabled; }
     }
+    if (o && !isRx) arr = scArrOf(o);
     S.rsTouched = true; markDirty(); render();
     if (o && o.id) { var row = UI.list.querySelector('.pst-rc[data-id="' + o.id + '"]'); if (row) row.classList.add('flash'); }
     if (rsDelLoc) return '已执行：' + pl.text + '。原来在：' + rsDelLoc;
@@ -4241,6 +4430,12 @@ var PST_STITCH_JUDGE = [
   }
 
   /* ---------- 对话窗口 ---------- */
+  /* 对话窗口默认授权读取全部预设条目（被 🚫 屏蔽的除外）：只是有权限，需要时才去读；用户在「📎 读取范围」里取消勾选的不再自动加回 */
+  function aiScopeAuto() {
+    if (!S || S.mode === 'write') return;
+    AI.scopeSeen = AI.scopeSeen || {};
+    S.used.concat(S.unused).forEach(function (x) { var k = x.p.identifier; if (AI.scopeSeen[k]) return; AI.scopeSeen[k] = 1; if (!x.p.marker && !isShield(x)) AI.scope[k] = true; });
+  }
   function aiCanRead(it) { return (S && S.mode === 'write') || !!AI.scope[it.p.identifier]; }
   function aiScopeCount() { var n = 0; for (var k in AI.scope) if (AI.scope[k]) n++; for (var w in (AI.wbScope || {})) if (AI.wbScope[w]) n++; return n; }
   /* ---------- 当前预设编辑入口：读取范围里的世界书（只读，只限当前角色这次聊天启用的世界书） ---------- */
@@ -4686,22 +4881,23 @@ var PST_STITCH_JUDGE = [
           if (ob && ob.id) { AI.rsLoaded[ob.id] = true; handled = true; var nmr = (/^R/.test(key) ? '正则「' + rxName(ob) : '脚本「' + scName(ob)) + '」'; if (rsReads.indexOf(nmr) < 0) rsReads.push(nmr); }
         });
       } else if (o.op === 'request_read') {
-        var rawIds = Array.isArray(o.ids) ? o.ids : [o.ids];
+        var rawIds = Array.isArray(o.ids) ? o.ids : [o.ids], wAsk = [];
         rawIds = rawIds.filter(function (v) {
           var key = String(v == null ? '' : v).trim().toUpperCase(); if (!/^W\d+$/.test(key)) return true;
           var w = AI.wbMap && AI.wbMap[key]; if (!w) return false;
           var label = '「' + w.book + '」' + w.e.name;
-          if (AI.wbScope && AI.wbScope[w.key] && !aiWbShield(w.book, w.e)) { AI.wbLoaded = AI.wbLoaded || {}; AI.wbLoaded[w.key] = true; handled = true; if (wbReads.indexOf(label) < 0) wbReads.push(label); }
-          else if (wbDenied.indexOf(label) < 0) wbDenied.push(label);
+          if (aiWbShield(w.book, w.e)) { if (wbDenied.indexOf(label) < 0) wbDenied.push(label); }
+          else if (AI.wbScope && AI.wbScope[w.key]) { AI.wbLoaded = AI.wbLoaded || {}; AI.wbLoaded[w.key] = true; handled = true; if (wbReads.indexOf(label) < 0) wbReads.push(label); }
+          else if (wAsk.indexOf(key) < 0) wAsk.push(key);
           return false;
         });
-        o = Object.assign({}, o, { ids: rawIds });
+        o = Object.assign({}, o, { ids: rawIds.concat(wAsk) });
         var its = rawIds.map(aiItem).filter(function (x) { return x && !x.p.marker; });
         if (AI.stitch) its.forEach(function (x) { if (!isShield(x)) AI.scope[x.p.identifier] = true; });
         var inS = its.filter(function (x) { return AI.scope[x.p.identifier]; });
         inS.forEach(function (x) { AI.loaded[x.p.identifier] = true; if (reads.indexOf(x) < 0) reads.push(x); });
         if (inS.length) handled = true;
-        if (its.length > inS.length) { needAsk = true; rest.push(o); }
+        if (its.length > inS.length || wAsk.length) { needAsk = true; rest.push(Object.assign({}, o, { ids: rawIds.filter(function (v) { var x = aiItem(v); return !x || inS.indexOf(x) < 0; }).concat(wAsk) })); }
       } else rest.push(o);
     });
     return { reads: reads, kws: kws, rest: rest, handled: handled, needAsk: needAsk, rsReads: rsReads, wbReads: wbReads, wbDenied: wbDenied };
@@ -4734,7 +4930,7 @@ var PST_STITCH_JUDGE = [
       if (AI.forS !== sess) return;
       AI.newKeys = {}; AI.batchNew = {};
       var pr = aiParse(raw), pre = aiPreOps(pr.ops), ops = pre.rest, notes = [];
-      if (pre.wbDenied && pre.wbDenied.length) notes.push('🚫 小嘎巴想读这些世界书条目，但不在读取范围里（或被屏蔽），没给它看：' + pre.wbDenied.join('、') + '。需要的话去「📎 读取范围」勾上再让它读。');
+      if (pre.wbDenied && pre.wbDenied.length) notes.push('🚫 小嘎巴想读这些世界书条目，但它们被你屏蔽了，没给它看：' + pre.wbDenied.join('、') + '。');
       if (pre.handled) {
         if (pre.needAsk) ops = ops.filter(function (o) { return o.op === 'request_read'; }); else ops = [];
         if (pre.reads.length) notes.push((AI.stitch ? '📖 已读取（缝合中自动放行）：' : '📖 已读取（在你勾选的读取范围内，自动放行）：') + pre.reads.map(aiNm).join('、'));
@@ -4769,8 +4965,9 @@ var PST_STITCH_JUDGE = [
     return v;
   }
   function aiScopeDialog() {
+    aiScopeAuto();
     var m = aiModal('📎 读取范围'), col = {}, kw = '';
-    var note = h('div', { class: 'pst-pn', style: 'padding:0', text: '所有条目的「目录」小助手始终看得到；这里勾选的条目（或整个分组），是授权它读取正文。它需要时才会去读，不会每次回复都把这些正文全塞进去。' });
+    var note = h('div', { class: 'pst-pn', style: 'padding:0', text: '所有条目的「目录」小助手始终看得到；预设条目默认全部授权，不想让它看的取消勾选。勾选的条目（或整个分组），是授权它读取正文。它需要时才会去读，不会每次回复都把这些正文全塞进去。' });
     var search = h('input', { class: 'pst-in', placeholder: '搜索标题…', style: 'width:100%;flex:none', oninput: function (e) { kw = e.target.value.trim().toLowerCase(); draw(); } });
     var quick = h('div', { style: 'display:flex;gap:6px;flex-wrap:wrap' });
     var list = h('div', { style: 'flex:none;max-height:40vh;overflow-y:auto;border:1px solid var(--bd);border-radius:10px;padding:4px' });
@@ -4922,12 +5119,12 @@ var PST_STITCH_JUDGE = [
   function aiGreet() {
     var wr = S && S.mode === 'write';
     AI.msgs.unshift({ role: 'sys', text: wr
-      ? '哼，小嘎巴来了。别误会，不是特意来帮你的。\n\n【我能干什么】（写预设界面，权限最高）\n• 写：你说要什么条目，我就写；也能从头生成一整套完整预设\n• 改：改写已有内容时在原条目正下方新建加编号的副本来改（默认关闭、带 AI 标记，原条目不动）；也能重命名、改身份（system/user/assistant）、开关条目\n• 排：合理排序、移动条目\n• 增删：新增条目、删除你点名的条目\n• 正则和脚本：自动新建、取名字、填好内容；改的时候参考原版，在原版正下方新建加编号的副本（默认关闭、带 AI 标记），原版不动；也能删\n• 答疑：预设怎么写、变量怎么用，都可以问（会参考你选的世界书知识库）\n\n【规矩】\n• 所有条目内容我都看得到，被你 🚫 屏蔽的只能看标题\n• 设置界面、🚫 屏蔽按钮我碰不了\n• 你说了要干嘛，我先列清单，你点一次同意我就一口气做完（可在 AI 设置里改成逐步确认）\n• 改错了：顶部 ↶ 一步步撤，对话里还有「撤销这一批」\n\n……说吧，想让我干嘛？'
-      : '哼，小嘎巴来了。别误会，不是特意来帮你的。\n\n【我能干什么】\n• 读：默认只看条目目录；你在「📎 读取范围」里勾选的条目，是授权我读取，我需要看正文时才会去读，不会每次都全读\n• 改：改写条目内容（在原条目正下方新建加编号的副本来改，副本默认关闭、带 AI 标记，原条目不动）、重命名、移动位置、开关、改身份\n• 荐：告诉你缝进来的条目放哪里合适，说清理由\n• 增删：新增、删除条目（删除要你明确说）\n• 答疑：预设写法、变量怎么用（会参考你选的世界书知识库）\n• 正则和脚本：能看、能新建；改的时候在原版正下方新建加编号的副本（默认关闭、带 AI 标记），原版不动，也不会删\n• 想让我写整套预设？去「✍️ 写预设」界面\n\n【规矩】\n• 动手前我先把要做的事列出来，弹窗让你确认一次；你同意后整批执行，中间不再问\n• 改错了顶部 ↶ 能撤销\n\n……才不是怕你怪我，问吧。' });
+      ? '哼，小嘎巴来了。别误会，不是特意来帮你的。\n\n【我能干什么】（写预设界面，权限最高）\n• 写：你说要什么条目，我就写；也能从头生成一整套完整预设\n• 改：改写已有内容时在原条目正下方新建加编号的副本来改（默认关闭、带 AI 标记，原条目不动）；也能重命名、改身份（system/user/assistant）、开关条目\n• 排：合理排序、移动条目\n• 增删：新增条目、删除你点名的条目\n• 正则和脚本：自动新建、取名字、填好内容；改的时候参考原版，在原版正下方新建加编号的副本（默认关闭、带 AI 标记），原版不动；也能删\n• 答疑：预设怎么写、变量怎么用，都可以问（会参考你选的世界书知识库）\n\n【规矩】\n• 所有条目内容我都看得到，被你 🚫 屏蔽的只能看标题\n• 设置界面、🚫 屏蔽按钮我碰不了\n• ' + (aiAuto() ? '你说了要干嘛，我先列清单，你点一次同意我就一口气做完（可在 AI 设置里改成逐步确认）' : '你说了要干嘛，我先列清单，每一步都要你点确认才做（可在 AI 设置里改成确认一次整批做）') + '\n• 改错了：顶部 ↶ 一步步撤，对话里还有「撤销这一批」\n\n……说吧，想让我干嘛？'
+      : '哼，小嘎巴来了。别误会，不是特意来帮你的。\n\n【我能干什么】\n• 读：预设条目默认全部授权我读，我需要看正文时才会去读，不会每次都全读；不想让我看的，去「📎 读取范围」取消勾选。世界书默认只看目录，要看正文我会先申请，你同意才行\n• 改：改写条目内容（在原条目正下方新建加编号的副本来改，副本默认关闭、带 AI 标记，原条目不动）、重命名、移动位置、开关、改身份、复制条目、改注入设置（位置 / 深度 / 顺序 / 触发）\n• 荐：告诉你缝进来的条目放哪里合适，说清理由\n• 增删：新增、删除条目（删除要你明确说）\n• 答疑：预设写法、变量怎么用（会参考你选的世界书知识库）\n• 正则和脚本：能看、能新建；改内容时在原版正下方新建加编号的副本（默认关闭、带 AI 标记），原版不动；也能直接开关、删除（要你明确说）、管理脚本文件夹\n• 想让我写整套预设？去「✍️ 写预设」界面\n\n【规矩】\n• ' + (aiAuto() ? '动手前我先把要做的事列出来，弹窗让你确认一次；你同意后整批执行，中间不再问' : '动手前我先把要做的事列出来，每一步都要你点确认才执行（可在 AI 设置里改成确认一次整批做）') + '\n• 改错了顶部 ↶ 能撤销\n\n……才不是怕你怪我，问吧。' });
   }
   function aiReset() {
     if (AI.ctrl) { try { AI.ctrl.abort(); } catch (e) {} }
-    AI.forS = S; AI.msgs = []; AI.scope = {}; AI.loaded = {}; AI.rsLoaded = {}; AI.stitch = null; AI.wbScope = {}; AI.wbLoaded = {}; AI.kbText = ''; AI.depth = 0; AI.refMap = {}; AI.queue = null; AI.busy = false; AI.ctrl = null; AI.granted = false; AI.auth = false; AI.newKeys = {}; aiGreet(); aiRender();
+    AI.forS = S; AI.msgs = []; AI.scope = {}; AI.loaded = {}; AI.rsLoaded = {}; AI.stitch = null; AI.wbScope = {}; AI.wbLoaded = {}; AI.kbText = ''; AI.depth = 0; AI.refMap = {}; AI.queue = null; AI.busy = false; AI.ctrl = null; AI.granted = false; AI.auth = false; AI.newKeys = {}; AI.scopeSeen = {}; aiScopeAuto(); aiGreet(); aiRender();
   }
   function aiSync() {
     if (!ROOT) return;
@@ -4967,6 +5164,7 @@ function pstSettings() {
   if (!store) return Object.assign({}, PST_DEFAULTS);
   if (!store[PST_EXT] || typeof store[PST_EXT] !== 'object') store[PST_EXT] = Object.assign({}, PST_DEFAULTS);
   for (const k in PST_DEFAULTS) if (!(k in store[PST_EXT])) store[PST_EXT][k] = PST_DEFAULTS[k];
+  if (!store[PST_EXT].aiAutoMig) { store[PST_EXT].aiAutoMig = 1; store[PST_EXT].aiAutoRun = false; }   /* 一次性：默认关闭「确认一次整批动手」 */
   if (!store[PST_EXT].aiTokMig) { store[PST_EXT].aiTokMig = 1; if (store[PST_EXT].aiMaxTokens === 12000) store[PST_EXT].aiMaxTokens = 200000; }   /* 旧的默认值 12000 一次性换成最大；自己改过的不动 */
   return store[PST_EXT];
 }
