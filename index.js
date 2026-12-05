@@ -307,6 +307,9 @@ function pstStart() {
   '#pst-root .pst-ib.dis{opacity:.35;pointer-events:none}' +
   '#pst-root .pst-pb{height:38px;padding:0 14px;border-radius:12px;background:var(--ac);color:var(--on);font-weight:700;font-size:14px}' +
   '#pst-root .pst-pb.dis{opacity:.35;pointer-events:none}' +
+  '#pst-root .pst-tabs{display:flex;gap:4px;margin:8px 12px;padding:4px;border:1px solid var(--bd);border-radius:999px;background:var(--card)}' +
+  '#pst-root .pst-tab{flex:1 1 0;min-width:0;height:36px;border-radius:999px;font-size:14px;font-weight:600;color:var(--dim);background:transparent;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
+  '#pst-root .pst-tab.on{background:var(--ac);color:var(--on)}' +
   '#pst-root .pst-gb{height:38px;padding:0 14px;border-radius:12px;border:1px solid var(--bd);background:var(--card);font-size:14px}' +
   '.pst-body1{flex:1;min-height:0;overflow-y:auto;padding:12px 12px calc(16px + env(safe-area-inset-bottom));overscroll-behavior:contain}' +
   '.pst-sec{font-size:13px;color:var(--dim);margin:14px 4px 8px}' +
@@ -489,7 +492,7 @@ function pstStart() {
     return raw;
   }
   async function openEdit() {
-    applyTheme(); ROOT.classList.add('on'); S = null;
+    applyTheme(); ROOT.classList.add('on'); S = null; STASH.stitch = null;
     var body = shell('✏️ 酒馆当前预设编辑');
     body.appendChild(h('div', { class: 'pst-sec', text: '正在读取酒馆当前选中的预设…' }));
     try {
@@ -843,24 +846,30 @@ function pstStart() {
     UI.rp = h('button', { class: 'pst-gb', style: 'height:34px;padding:0 10px;font-size:12px', text: '', onclick: function () {
       S.rolePos = S.rolePos === 'top' ? 'bottom' : 'top'; lsSet('rolepos', S.rolePos); render(); } });
     var hk = [
-      h('button', { class: 'pst-ib', html: SVG.back, onclick: function () { if (S.mode === 'write') { leaveWrite(); return; } if (S.mode === 'edit' || S.dirty || subDirty()) closeApp(); else showSetup(); } }),
+      h('button', { class: 'pst-ib', html: SVG.back, onclick: function () { if (S.mode === 'write') { if (wHomeEdit()) { leaveWrite(); closeApp(); } else leaveWrite(); return; } if (S.mode === 'edit' || S.dirty || subDirty()) closeApp(); else showSetup(); } }),
       write ? h('div', { class: 'pst-ttl', role: 'button', title: '点击改名', text: '✍️ ' + main, onclick: wRename }) : h('div', { class: 'pst-ttl', text: main }), UI.undo, UI.redo].concat(write ? [h('button', { class: 'pst-ib', text: '🔀', title: '切换预设', onclick: wSwitchDialog })] : [], [themeBtn()]);
     if (edit) { hk.push(h('button', { class: 'pst-ib', html: SVG.more, onclick: function (e) { topMenu(e.currentTarget); } })); hk.push(h('button', { class: 'pst-pb', text: '保存', onclick: saveCurrent })); }
     else if (write) hk.push(h('button', { class: 'pst-pb', text: '保存', onclick: saveWrite }));
     else hk.push(h('button', { class: 'pst-pb', text: '保存', onclick: saveChoice }));
     view.appendChild(h('div', { class: 'pst-hdr' }, hk));
     if (edit) view.appendChild(h('div', { class: 'pst-pn', style: 'padding:8px 14px 0', text: '✏️ 正在编辑酒馆当前选中的预设。点「保存」后，酒馆里这个预设的内容会同步更新（只同步内容，样式不同步）。' }));
-    if (edit) view.appendChild(h('div', { class: 'pst-tools on', style: 'padding:6px 12px;justify-content:space-between' }, [
-      h('div', { class: 'pst-rp', text: '共 ' + S.used.length + ' 条' + (S.unused.length ? '，另有 ' + S.unused.length + ' 条未使用' : '') }),
-      h('div', { class: 'pst-rp' }, [h('span', { text: '角色栏在内容框' }), UI.rp])]));
+    /* 酒馆当前预设编辑入口：顶部两个标签，左边当前启用的预设，右边写新预设 */
+    if (edit || (write && wHomeEdit())) view.appendChild(h('div', { class: 'pst-tabs' }, [
+      h('button', { class: 'pst-tab' + (edit ? ' on' : ''), text: '当前启用预设', onclick: function () { if (S.mode === 'write') leaveWrite(); } }),
+      h('button', { class: 'pst-tab' + (write ? ' on' : ''), text: '写新预设', onclick: function () { if (S.mode === 'edit') enterWrite(); } })]));
     else if (write) view.appendChild(h('div', { style: 'display:flex;align-items:center;gap:8px;padding:6px 10px 6px 14px;border-bottom:1px solid var(--bd)' }, [
       h('div', { class: 'pst-pn', style: 'padding:0;flex:1;min-width:0;font-size:13px', text: '✍️ 写预设：最下面可以写正则和脚本。向左滑或点 ← 回缝合界面；点标题改名。' }),
       h('button', { class: 'pst-gb', style: 'height:34px;padding:0 10px;font-size:13px;flex:none;color:#ff6b6b', text: '🗑 清空预设', onclick: wClear })]));
-    else view.appendChild(h('div', { style: 'display:flex;align-items:center;gap:8px;padding:6px 10px 6px 14px;border-bottom:1px solid var(--bd)' }, [
-      h('div', { class: 'pst-pn', style: 'padding:0;flex:1;min-width:0;font-size:13px', text: '点击🧵按钮进行预设或者世界书去缝，正则脚本缝合在最底部。向右滑进入写预设。' }),
-      h('button', { class: 'pst-gb', style: 'height:34px;padding:0 10px;font-size:13px;flex:none', text: '✍️ 写预设 ›', onclick: enterWrite })]));
+    if (write && wHomeEdit()) view.appendChild(h('div', { style: 'display:flex;align-items:center;gap:8px;padding:0 10px 6px 14px;border-bottom:1px solid var(--bd)' }, [
+      h('div', { class: 'pst-pn', style: 'padding:0;flex:1;min-width:0;font-size:13px', text: '✍️ 最下面可以写正则和脚本；点标题改名。' }),
+      h('button', { class: 'pst-gb', style: 'height:34px;padding:0 10px;font-size:13px;flex:none;color:#ff6b6b', text: '🗑 清空预设', onclick: wClear })]));
+    if (!edit && !write) view.appendChild(h('div', { style: 'display:flex;align-items:center;gap:8px;padding:6px 10px 6px 14px;border-bottom:1px solid var(--bd)' }, [
+      h('div', { class: 'pst-pn', style: 'padding:0;flex:1;min-width:0;font-size:13px', text: '点击🧵按钮进行预设或者世界书去缝，正则脚本缝合在最底部。' })]));
     view.appendChild(UI.list);
-    if (!edit) bindSwipe(UI.list);
+    if (edit) view.appendChild(h('div', { class: 'pst-tools on', style: 'padding:6px 12px;justify-content:space-between;border-top:1px solid var(--bd)' }, [
+      h('div', { class: 'pst-rp', text: '共 ' + S.used.length + ' 条' + (S.unused.length ? '，另有 ' + S.unused.length + ' 条未使用' : '') }),
+      h('div', { class: 'pst-rp' }, [h('span', { text: '角色栏在内容框' }), UI.rp])]));
+    if (write) bindSwipe(UI.list);
     setView(view); render();
   }
   function markDirty() { S.dirty = true; }
@@ -1956,8 +1965,9 @@ function pstStart() {
     var ok = wStore('wdraft', { name: S.main, t: Date.now(), raw: exportPreset() });
     if (ok && !silent) toast('已存草稿，下次进来会接着显示');
   }
+  function wHomeEdit() { return !!(STASH.stitch && STASH.stitch.S && STASH.stitch.S.mode === 'edit'); }
   function enterWrite() {
-    if (!S || S.mode !== 'stitch') return;
+    if (!S || S.mode !== 'edit') return;
     endEditSession();
     STASH.stitch = { S: S, u: undoStack, r: redoStack, sub: SUBW };
     if (STASH.write) { S = STASH.write.S; undoStack = STASH.write.u; redoStack = STASH.write.r; buildView(); updateUndo(); return; }
@@ -1985,8 +1995,7 @@ function pstStart() {
       var tc = e.changedTouches && e.changedTouches[0]; if (!tc) return;
       var dx = tc.clientX - sx, dy = tc.clientY - sy;
       if (Date.now() - st > 700 || Math.abs(dx) < 90 || Math.abs(dy) > Math.abs(dx) * 0.5) return;
-      if (dx > 0 && S && S.mode === 'stitch') enterWrite();
-      else if (dx < 0 && S && S.mode === 'write') leaveWrite();
+      if (dx < 0 && S && S.mode === 'write') leaveWrite();
     }, { passive: true });
   }
   function wSwitchDialog() {
@@ -2249,8 +2258,8 @@ function pstStart() {
     var a = D.getElementById('completion_prompt_manager');
     if (!a || !a.parentNode) return false;
     BAR = h('div', { id: 'pst-bar' }, [
-      entry('✏️', '酒馆当前预设编辑 · ' + VER, '预设内容与酒馆同步：这里改、保存，酒馆就跟着变', openEdit),
-      entry('🧵', '预设缝合入口 · ' + VER, '缝合预设的地方：把其他预设的词条缝进主体预设', openStitch)]);
+      entry('✏️', '酒馆当前预设编辑', '可写预设；预设内容与酒馆同步：这里改、保存，酒馆就跟着变', openEdit),
+      entry('🧵', '预设缝合入口', '缝合预设的地方：把其他预设的词条缝进主体预设', openStitch)]);
     a.parentNode.insertBefore(BAR, a); return true;
   }
   /* ---------- 酒馆自己的预设页：分组标题 = 一条和普通词条一样的“行” ----------
