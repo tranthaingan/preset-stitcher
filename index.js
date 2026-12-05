@@ -866,9 +866,6 @@ function pstStart() {
     if (!edit && !write) view.appendChild(h('div', { style: 'display:flex;align-items:center;gap:8px;padding:6px 10px 6px 14px;border-bottom:1px solid var(--bd)' }, [
       h('div', { class: 'pst-pn', style: 'padding:0;flex:1;min-width:0;font-size:13px', text: '点击🧵按钮进行预设或者世界书去缝，正则脚本缝合在最底部。' })]));
     view.appendChild(UI.list);
-    if (edit) view.appendChild(h('div', { class: 'pst-tools on', style: 'padding:6px 12px;justify-content:space-between;border-top:1px solid var(--bd)' }, [
-      h('div', { class: 'pst-rp', text: '共 ' + S.used.length + ' 条' + (S.unused.length ? '，另有 ' + S.unused.length + ' 条未使用' : '') }),
-      h('div', { class: 'pst-rp' }, [h('span', { text: '角色栏在内容框' }), UI.rp])]));
     if (write) bindSwipe(UI.list);
     setView(view); render();
   }
@@ -969,6 +966,10 @@ function pstStart() {
       list.appendChild(h('div', { class: 'pst-secH', text: '未使用的词条（不会发给模型，可从这里放回列表）' }));
       S.unused.forEach(function (it) { list.appendChild(card(it, true)); });
     }
+    var foot = h('div', { class: 'pst-foot', style: 'display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px 14px;font-size:12px;color:var(--dim)' }, [
+      h('div', { text: '共 ' + S.used.length + ' 条' + (S.unused.length ? '，另有 ' + S.unused.length + ' 条未使用' : '') })]);
+    if (S.mode === 'edit') foot.appendChild(h('div', { class: 'pst-rp' }, [h('span', { text: '角色栏在内容框' }), UI.rp]));
+    list.appendChild(foot);
     list.scrollTop = keep; if (S.filter) applyFilter(); if (S.mode === 'edit') { alignEditorGroupSwitches(); if (P.requestAnimationFrame) P.requestAnimationFrame(alignEditorGroupSwitches); setTimeout(alignEditorGroupSwitches, 80); }
   }
 
@@ -1761,7 +1762,7 @@ function pstStart() {
     if (wr) box.appendChild(h('div', { style: 'display:flex;gap:8px;margin:6px 0' }, [
       h('button', { class: 'pst-gb', style: 'flex:1', text: '＋ 新建正则', onclick: function () { rsNew('regex'); } }),
       h('button', { class: 'pst-gb', style: 'flex:1', text: '＋ 新建脚本', onclick: function () { rsNew('script'); } })]));
-    if (S.mode !== 'edit') box.appendChild(h('button', { class: 'pst-rsb', onclick: openRsSheet }, [h('span', { text: '🧵' }), h('span', { class: 't', text: '缝合正则和脚本' }), h('span', { text: '→' })]));
+    if (S.mode === 'stitch') box.appendChild(h('button', { class: 'pst-rsb', onclick: openRsSheet }, [h('span', { text: '🧵' }), h('span', { class: 't', text: '缝合正则和脚本' }), h('span', { text: '→' })]));
     box.appendChild(h('div', { class: 'pst-rsg', text: '正则（' + S.regex.length + '）' }));
     if (!S.regex.length) box.appendChild(h('div', { class: 'pst-rse', text: wr ? '还没有正则' : '主体预设没有自带的正则' }));
     S.regex.forEach(function (r) { box.appendChild(rsCard('regex', r)); });
@@ -5260,7 +5261,7 @@ async function pstUpdate(quiet) {
     const r = await pstApi('/api/extensions/update');
     if (r && r.isUpToDate) { pstStatus('已经是最新版本，不需要更新'); if (!quiet) pstToast('success', '已经是最新版本'); return true; }
     PST_MANIFEST = null; pstBadge(false);
-    pstStatus('<b>更新成功</b>' + (r && r.shortCommitHash ? '（' + pstEsc(r.shortCommitHash) + '）' : '') + '，刷新页面后生效。 <button type="button" class="menu_button" id="pst_upd_reload" style="display:inline-flex;margin:4px 0">立即刷新</button>');
+    pstStatus('<b>更新成功</b>' + (r && r.shortCommitHash ? '（' + pstEsc(r.shortCommitHash) + '）' : '') + '，刷新页面后生效。 <button type="button" class="menu_button" id="pst_upd_reload" style="display:inline-flex;margin:4px 0;width:auto;min-width:max-content;flex:0 0 auto;white-space:nowrap;writing-mode:horizontal-tb;text-orientation:mixed">立即刷新</button>');
     const rb = document.getElementById('pst_upd_reload'); if (rb) rb.addEventListener('click', function () { location.reload(); });
     pstToast('success', '缝缝器已更新，刷新页面后生效');
     return true;
@@ -5314,7 +5315,7 @@ function pstPopup(title, html, buttons) {
       '#pst_upd_pop .pst-pop-b{line-height:1.6;font-size:.95em}' +
       '#pst_upd_pop .pst-pop-notes{margin-top:10px;padding:8px 10px;border-radius:8px;border:1px solid var(--SmartThemeBorderColor,#555);font-size:.9em;opacity:.9;white-space:normal}' +
       '#pst_upd_pop .pst-pop-btns{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin-top:14px}' +
-      '#pst_upd_pop .pst-pop-btns .menu_button{margin:0;padding:6px 14px;width:auto;flex:0 0 auto}' +
+      '#pst_upd_pop .pst-pop-btns .menu_button{margin:0;padding:6px 14px;width:auto;min-width:max-content;flex:0 0 auto;white-space:nowrap;writing-mode:horizontal-tb;text-orientation:mixed}' +
       '#pst_upd_pop .pst-pop-primary{font-weight:700;border-color:var(--SmartThemeQuoteColor,#9ab)}';
     document.head.appendChild(cs);
   }
@@ -5673,7 +5674,7 @@ function pstAddPanel() {
         '<div class="pst-ext-note" id="pst_upd_status"></div>' +
         '<div class="pst-ext-note pst-upd-fail" id="pst_upd_fail" style="display:none"></div>' +
         '<hr class="sysHR">' +
-        '<div class="pst-ext-note">AI 小助手（AI帮填 / AI推荐缝合）的开关、API 连接、提示词，都在缝缝器界面顶部的 ⚙️ 设置里。</div>' +
+        '<div class="pst-ext-note">作者linda·琳:检测或者更新失败时要多尝试两次，更新成功须刷新酒馆。</div>' +
       '</div>' +
     '</div>';
   host.appendChild(wrap); pstBadge(PST_NEW);
