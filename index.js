@@ -505,7 +505,7 @@ function pstStart() {
     if (S && S.dirty) dialog('放弃改动？', '重新读取会丢掉现在没保存的改动。', [{ text: '取消' }, { text: '放弃并重新读取', primary: true, fn: function () { openEdit(); } }]);
     else openEdit();
   }
-  function topMenu(btn) {
+  function topMenu(btn) { if (btn && btn.__closedAt && Date.now() - btn.__closedAt < 600) { btn.__closedAt = 0; return; }
     closeLayers();
     var menu = h('div', { class: 'pst-menu' });
     menu.appendChild(h('button', { text: '另存为新预设', onclick: function () { menu.remove(); saveFlow(); } }));
@@ -514,7 +514,7 @@ function pstStart() {
     var r = btn.getBoundingClientRect();
     menu.style.top = (r.bottom + 4) + 'px'; menu.style.right = Math.max(8, P.innerWidth - r.right) + 'px';
     setTimeout(function () {
-      var off = function (e) { if (!menu.contains(e.target)) { menu.remove(); ROOT.removeEventListener('pointerdown', off, true); } };
+      var off = function (e) { if (!menu.contains(e.target)) { if (btn && btn.contains && btn.contains(e.target)) btn.__closedAt = Date.now(); menu.remove(); ROOT.removeEventListener('pointerdown', off, true); } };
       ROOT.addEventListener('pointerdown', off, true);
     }, 0);
   }
@@ -1045,9 +1045,9 @@ function pstStart() {
     var aiBtn = h('button', { class: 'pst-selb ai', onclick: function () {
       if (aiBtn.__busy) { try { aiBtn.__busy.abort(); } catch (e) {} return; }
       selMenu(aiBtn, [
-        { text: '1. 根据条目标题写', fn: function () { aiQuickFill(it, ta, aiBtn, 1); } },
-        { text: '2. 结合条目标题和提示词内容写', fn: function () { aiQuickFill(it, ta, aiBtn, 2); } },
-        { text: '3. 根据要求去写', fn: function () { if (aiReady()) aiFillDialog(it); } }
+        { text: '1. 按标题重写（覆盖现有内容）', fn: function () { aiQuickFill(it, ta, aiBtn, 1); } },
+        { text: '2. 保留我写的，润色补全', fn: function () { aiQuickFill(it, ta, aiBtn, 2); } },
+        { text: '3. 按我的要求写', fn: function () { if (aiReady()) aiFillDialog(it); } }
       ]);
     } });
     aiBtn.__lbl = function (t) { aiBtn.innerHTML = ''; aiBtn.appendChild(h('span', { text: t || '✨ AI帮填' })); if (!t) aiBtn.appendChild(h('span', { class: 'ar', text: '▾' })); };
@@ -1138,7 +1138,7 @@ function pstStart() {
     S.used = [].concat.apply([], runs.map(function (r) { return r.items; }));
     markDirty(); render(); flash(first.p.identifier);
   }
-  function groupMenu(btn, gid, first) {
+  function groupMenu(btn, gid, first) { if (btn && btn.__closedAt && Date.now() - btn.__closedAt < 600) { btn.__closedAt = 0; return; }
     closeLayers();
     var menu = h('div', { class: 'pst-menu' });
     function item(text, fn, cls) { menu.appendChild(h('button', { class: cls || '', text: text, onclick: function () { menu.remove(); fn(); } })); }
@@ -1206,7 +1206,7 @@ function pstStart() {
     S.used.splice(S.used.indexOf(after) + 1, 0, it); markDirty(); render(); flash(np.identifier);
     toast('已缝入：' + (cleanName(sp.name) || '（未命名）'));
   }
-  function openMenu(btn, it, unused) {
+  function openMenu(btn, it, unused) { if (btn && btn.__closedAt && Date.now() - btn.__closedAt < 600) { btn.__closedAt = 0; return; }
     closeLayers();
     var menu = h('div', { class: 'pst-menu' });
     function item(text, fn, cls) { menu.appendChild(h('button', { class: cls || '', text: text, onclick: fn })); }
@@ -1237,7 +1237,7 @@ function pstStart() {
     if (top + mh > P.innerHeight - 10) top = Math.max(10, r.top - mh - 4);
     menu.style.top = top + 'px'; menu.style.right = Math.max(8, P.innerWidth - r.right) + 'px';
     setTimeout(function () {
-      var off = function (e) { if (!menu.contains(e.target)) { menu.remove(); ROOT.removeEventListener('pointerdown', off, true); } };
+      var off = function (e) { if (!menu.contains(e.target)) { if (btn && btn.contains && btn.contains(e.target)) btn.__closedAt = Date.now(); menu.remove(); ROOT.removeEventListener('pointerdown', off, true); } };
       ROOT.addEventListener('pointerdown', off, true);
     }, 0);
   }
@@ -1440,7 +1440,7 @@ function pstStart() {
     if (top + mh > P.innerHeight - 10) top = Math.max(10, r.top - mh - 4);
     menu.style.top = top + 'px'; menu.style.right = Math.max(8, P.innerWidth - r.right) + 'px';
     setTimeout(function () {
-      var off = function (e) { if (!menu.contains(e.target)) { menu.remove(); ROOT.removeEventListener('pointerdown', off, true); } };
+      var off = function (e) { if (!menu.contains(e.target)) { if (btn && btn.contains && btn.contains(e.target)) btn.__closedAt = Date.now(); menu.remove(); ROOT.removeEventListener('pointerdown', off, true); } };
       ROOT.addEventListener('pointerdown', off, true);
     }, 0);
   }
@@ -1783,7 +1783,7 @@ function pstStart() {
     row.appendChild(h('button', { class: 'pst-ib', html: SVG.more, onclick: function (e) { rsMenu(e.currentTarget, kind, o); } }));
     return row;
   }
-  function rsMenu(btn, kind, o) {
+  function rsMenu(btn, kind, o) { if (btn && btn.__closedAt && Date.now() - btn.__closedAt < 600) { btn.__closedAt = 0; return; }
     closeLayers();
     var menu = h('div', { class: 'pst-menu' }), del = h('button', { class: 'rd', text: '删除' });
     del.addEventListener('click', function () {
@@ -2683,7 +2683,7 @@ function pstStart() {
     nb.setAttribute('data-pst-mode', full); nb.setAttribute('data-pst-items', its.join(',')); nb.setAttribute('data-pst-dcls', dcls || '');
     return nb;
   }
-  function tgOpenMenu(btn) {
+  function tgOpenMenu(btn) { if (btn && btn.__closedAt && Date.now() - btn.__closedAt < 600) { btn.__closedAt = 0; return; }
     var row = btn.closest('li[data-pm-identifier]'); if (!row) return;
     var list = row.parentNode;
     if (TG.menu && TG.menu.row === row) { tgMenuClose(); return; }
@@ -3111,7 +3111,7 @@ var PST_STITCH_JUDGE = [
   var AI_SYS_KB = [
     '【知识库（按需检索）】用户为你选了世界书知识库，资料不会每次都附上，需要时由你自己检索：',
     '{"op":"search_kb","keywords":["变量","宏"],"why":""}  keywords 写 1 到 6 个最相关的关键词，系统会按世界书规则匹配，并把资料发还给你',
-    '规则：1）用户只是闲聊、吐槽、问你本人的事，或者问题你很有把握时，直接回复，不要检索、不要读条目、不要给操作单。2）用户问预设写法、变量、结构之类的问题，先检索再答。3）要动手改写或新增条目内容、写正则脚本之前，先单独给一个只含 search_kb（需要看正文时再加 request_read）的操作单，等资料回来后再给改动操作单；只是移动、开关、重命名这类不涉及写法的小操作不用查。4）检索和读取的这一轮不要同时给改动操作。'
+    '规则：1）用户只是闲聊、吐槽、问你本人的事，或者问题你很有把握时，直接回复，不要检索、不要读条目、不要给操作单。2）用户问预设写法、变量、结构之类的问题，先检索再答。3）要动手改写或新增条目内容、写正则脚本之前，先单独给一个只含 search_kb（需要看正文时再加 request_read）的操作单，等资料回来后再给改动操作单；只是移动、开关、重命名这类不涉及写法的小操作不用查。4）检索和读取的这一轮不要同时给改动操作。5）缝合任务里：只是判断位置、把条目缝进去，不用查知识库；缝合时需要改写条目、包装变量、新写正则或脚本，才先查。没选知识库就不查，凭规则和常识做。6）写预设模式里要新写条目、正则、脚本时，先查知识库再写。'
   ].join('\n');
   var GABA_SVG = '<svg viewBox="2 2 60 60" width="42" height="42" aria-hidden="true"><defs><radialGradient id="gbB" cx=".38" cy=".3" r=".8"><stop offset="0" stop-color="#ece2ff"/><stop offset=".55" stop-color="#cdb8f3"/><stop offset="1" stop-color="#b49ae6"/></radialGradient><linearGradient id="gbE" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1e2257"/><stop offset=".6" stop-color="#3b3f94"/><stop offset="1" stop-color="#8f8ae6"/></linearGradient></defs><path d="M31.5 15 C30 9 33 4 38.5 4.5 C35.5 6 34.5 9 35 13 Z" fill="#c9b3f2" stroke="#7d6a9e" stroke-width=".8"/><path d="M34.5 13 C36 10.5 39 10 40.5 11 C38.5 11.5 36.5 12.5 35.5 14.5 Z" fill="#c9b3f2" stroke="#7d6a9e" stroke-width=".7"/><ellipse cx="25" cy="58.5" rx="4" ry="2.6" fill="#c3aaf0" stroke="#7d6a9e" stroke-width=".8"/><ellipse cx="39" cy="58.5" rx="4" ry="2.6" fill="#c3aaf0" stroke="#7d6a9e" stroke-width=".8"/><path d="M32 13 C46 13 54 22.5 54 33 C54 39 51.5 43 49.5 45 C52 48.5 51.5 54 47.5 57 C42 60 22 60 16.5 57 C12.5 54 12 48.5 14.5 45 C12.5 43 10 39 10 33 C10 22.5 18 13 32 13 Z" fill="url(#gbB)" stroke="#7d6a9e" stroke-width="1"/><ellipse cx="13.5" cy="50.5" rx="2.6" ry="3.4" fill="#c9b3f2" stroke="#7d6a9e" stroke-width=".8"/><ellipse cx="50.5" cy="50.5" rx="2.6" ry="3.4" fill="#c9b3f2" stroke="#7d6a9e" stroke-width=".8"/><ellipse cx="21.5" cy="20" rx="4.2" ry="1.8" fill="#fff" opacity=".7" transform="rotate(-30 21.5 20)"/><ellipse cx="18.5" cy="38.8" rx="3.6" ry="2" fill="#ffb3c4" opacity=".7"/><ellipse cx="45.5" cy="38.8" rx="3.6" ry="2" fill="#ffb3c4" opacity=".7"/><path d="M16.8 39.8 l1-1.8 M18.6 39.8 l1-1.8 M20.4 39.8 l1-1.8 M43.8 39.8 l1-1.8 M45.6 39.8 l1-1.8 M47.4 39.8 l1-1.8" stroke="#f08aa3" stroke-width=".45" stroke-linecap="round"/><ellipse cx="24.5" cy="32.5" rx="5" ry="5.8" fill="url(#gbE)"/><ellipse cx="39.5" cy="32.5" rx="5" ry="5.8" fill="url(#gbE)"/><path d="M19.2 30 Q20.5 26 25 26.3 Q28.5 26.6 29.6 29.5" fill="none" stroke="#4a2c3c" stroke-width="1.1" stroke-linecap="round"/><path d="M44.8 30 Q43.5 26 39 26.3 Q35.5 26.6 34.4 29.5" fill="none" stroke="#4a2c3c" stroke-width="1.1" stroke-linecap="round"/><circle cx="26.3" cy="30" r="1.9" fill="#fff"/><circle cx="41.3" cy="30" r="1.9" fill="#fff"/><circle cx="22.6" cy="35.4" r=".9" fill="#fff" opacity=".9"/><circle cx="37.6" cy="35.4" r=".9" fill="#fff" opacity=".9"/><path d="M25.8 34.6 l.35.8 .8.35 -.8.35 -.35.8 -.35-.8 -.8-.35 .8-.35z M40.8 34.6 l.35.8 .8.35 -.8.35 -.35.8 -.35-.8 -.8-.35 .8-.35z" fill="#ffe680"/><path d="M20.5 23.6 Q23.5 23.4 26.5 25 M43.5 23.6 Q40.5 23.4 37.5 25" fill="none" stroke="#8a6478" stroke-width=".9" stroke-linecap="round"/><path d="M30.6 40.2 Q32 38.6 33.4 40.2 Q33.3 42.2 32 42.2 Q30.7 42.2 30.6 40.2 Z" fill="#ffadbd" stroke="#d07b92" stroke-width=".45"/><ellipse cx="32" cy="41.4" rx=".9" ry=".55" fill="#f27f9a"/><path d="M14.5 44.2 C21 47 27 47.4 32 47.4 L32 51.6 C26 51.6 20 50.8 14.2 48.4 Z" fill="#f59547" stroke="#c2682a" stroke-width=".5"/><path d="M32 47.4 C38 47.4 44 47 49.6 44.2 L49.8 48.4 C44 50.8 38 51.6 32 51.6 Z" fill="#4677cf" stroke="#2c5199" stroke-width=".5"/><path d="M43.5 49.6 L48 49 L50.5 57.5 L45.5 58 Z" fill="#4677cf" stroke="#2c5199" stroke-width=".5"/><path d="M46 58 v1.4 M47.6 57.8 v1.4 M49.2 57.6 v1.4" stroke="#2c5199" stroke-width=".6" stroke-linecap="round"/><path d="M29.5 47.6 L31.8 52.6 L34.5 47.6" fill="none" stroke="#c4c8cf" stroke-width=".5"/><path d="M31.8 53 c-1-.6-2.6-.2-2.4 1.4 .2 1.6 1.4 2.4 2.4 2 1 .4 2.2-.4 2.4-2 .2-1.6-1.4-2-2.4-1.4z" fill="#eef0f3" stroke="#9aa0aa" stroke-width=".45"/><path d="M31.8 53 l.7-1" stroke="#9aa0aa" stroke-width=".5"/><path d="M8.5 13.5 c-1.4-2 -4.6-.6 -3.2 1.9 L8.5 19 l3.2-3.6 c1.4-2.5-1.8-3.9-3.2-1.9z" fill="#ff9db6"/><path d="M53.3 9 Q53.7 12.4 50.3 12.7 M56.2 9 Q55.8 12.4 59.2 12.7 M53.3 18.6 Q53.7 15.2 50.3 14.9 M56.2 18.6 Q55.8 15.2 59.2 14.9" fill="none" stroke="#ff6b80" stroke-width="1.3" stroke-linecap="round"/></svg>';
   var AI_CSS = [
@@ -3308,7 +3308,7 @@ var PST_STITCH_JUDGE = [
   /* =========================================================
      v2.40：条目下面的三个选择器（身份 / 变量 / AI帮填）+ 变量模板 + AI推荐缝合
      ========================================================= */
-  function selMenu(btn, items) {
+  function selMenu(btn, items) { if (btn && btn.__closedAt && Date.now() - btn.__closedAt < 600) { btn.__closedAt = 0; return; }
     Array.prototype.forEach.call(ROOT.querySelectorAll('.pst-menu'), function (n) { n.remove(); });
     var menu = h('div', { class: 'pst-menu sel' });
     items.forEach(function (b) {
@@ -3320,7 +3320,7 @@ var PST_STITCH_JUDGE = [
     if (top + mh > P.innerHeight - 10) top = Math.max(10, r.top - mh - 4);
     menu.style.top = top + 'px'; menu.style.left = Math.max(8, Math.min(r.left, P.innerWidth - mw - 8)) + 'px'; menu.style.right = 'auto';
     setTimeout(function () {
-      var off = function (e) { if (!menu.contains(e.target)) { menu.remove(); ROOT.removeEventListener('pointerdown', off, true); } };
+      var off = function (e) { if (!menu.contains(e.target)) { if (btn && btn.contains && btn.contains(e.target)) btn.__closedAt = Date.now(); menu.remove(); ROOT.removeEventListener('pointerdown', off, true); } };
       ROOT.addEventListener('pointerdown', off, true);
     }, 0);
   }
@@ -5802,12 +5802,18 @@ async function pstAiFetchModels(url, key) {
 
 /* 回复长度设得比模型允许的大，有的服务商会直接拒绝：这时按报错里写的上限（没写就减半）自动降下来重试，并记住这个模型的上限 */
 async function pstCallAI(messages, maxTokens, signal) {
-  let tok = maxTokens;
+  let tok = maxTokens, netN = 0;
   for (let n = 0; ; n++) {
     try { return await pstCallAIOnce(messages, tok, signal); }
     catch (e) {
       const msg = String(e && e.message || e);
       if (signal && signal.aborted) throw e;
+      /* 网络偶尔断了（连接被重置、TLS 没建立、502/503/504、超时）：自动重试，最多 3 次，不用用户手动再发 */
+      if (netN < 3 && /(ECONNRESET|ETIMEDOUT|ECONNREFUSED|EAI_AGAIN|socket (hang up|disconnected)|network socket|TLS connection|Failed to fetch|fetch failed|NetworkError|HTTP 50[234]|HTTP 429|HTTP 408|timed? ?out|超时)/i.test(msg)) {
+        netN++; await new Promise(function (r) { setTimeout(r, 1500 * netN); });
+        if (signal && signal.aborted) throw e;
+        n--; continue;
+      }
       if (!tok || tok <= 4096 || n >= 6 || !/(max_tokens|max_completion_tokens|output tokens|completion tokens|maximum (context|output|allowed)|too large|exceeds?|afford|at most|must be (less|<=)|超出|超过|上限|不能大于)/i.test(msg)) throw e;
       let next = 0;
       const mm = /(?:at most|maximum(?: of| allowed| is)?|max(?:imum)? (?:allowed )?(?:is|of)?|supports?|limit(?: is| of)?|afford|上限|最大)[^\d]{0,30}(\d{3,6})/i.exec(msg);
