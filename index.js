@@ -4,7 +4,7 @@
    原生预设列表里的分组、⋯ 菜单、未连接🔗 等功能也随之生效。 */
 
 const PST_EXT = 'fengfengqi';
-const PST_DEFAULTS = { enabled: true, autoUpdate: true, notify: true, skipSha: '', aiEnabled: false, aiAutoRun: false, aiAutoMig: 0, aiProfile: '', aiCustom: null, aiMaxTokens: 200000, aiLoopMax: 10, aiTokMig: 0, aiTokCap: null, aiKb: [], chatPrompt: '', fillPrompt: '', stitchPrompt: '', promptMig: 0, varTpls: null };
+const PST_DEFAULTS = { enabled: true, autoUpdate: true, notify: true, skipSha: '', aiEnabled: false, aiAutoRun: false, aiAutoMig: 0, aiProfile: '', aiCustom: null, aiMaxTokens: 200000, aiLoopMax: 10, aiKbUp: [], aiTokMig: 0, aiTokCap: null, aiKb: [], chatPrompt: '', fillPrompt: '', stitchPrompt: '', promptMig: 0, varTpls: null };
 
 function pstStart() {
   'use strict';
@@ -253,29 +253,23 @@ function pstStart() {
     draw();
     return wrap;
   }
+  var THEME_TAB = 'look';
   function themeDialog() {
-    var box = h('div', { style: 'display:flex;flex-direction:column;gap:12px;max-height:68vh;overflow-y:auto;overscroll-behavior:contain' });
-    function card(key, icon, title, sub, build) {
-      var open = !!THEME_OPEN[key];
-      var head = h('button', { style: 'width:100%;justify-content:flex-start;gap:12px;padding:14px 16px;min-height:60px;text-align:left', onclick: function () { THEME_OPEN[key] = !THEME_OPEN[key]; draw(); } }, [
-        h('span', { style: 'font-size:22px;flex:none', text: icon }),
-        h('span', { style: 'flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:2px' }, [h('span', { style: 'font-size:16px;font-weight:700', text: title }), h('span', { style: 'font-size:12px;color:var(--dim);font-weight:400', text: sub })]),
-        h('span', { style: 'font-size:14px;color:var(--dim);flex:none', text: open ? '∧' : '∨' })]);
-      var kids = [head];
-      if (open) kids.push(h('div', { style: 'padding:12px 14px 16px;border-top:1px solid var(--bd)' }, [build()]));
-      return h('div', { style: 'border:1px solid var(--bd);border-radius:14px;background:var(--card);overflow:hidden;flex:none' }, kids);
+    var secs = [['look', '外观', lookSection]];
+    if (S && S.mode === 'write') secs.push(['wlib', '预设库', wlibSection]);
+    if (!S || S.mode === 'edit') secs.push(['native', '原生界面', nativeSection]);
+    secs.push(['ai', 'AI小助手', aiSettingsSection]); secs.push(['vars', '变量模板', varTplSection]);
+    if (!secs.some(function (x) { return x[0] === THEME_TAB; })) THEME_TAB = 'look';
+    var bar = h('div', { class: 'pst-tabs' }), pane = h('div', { style: 'flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:14px 14px 18px' });
+    var box = h('div', { style: 'display:flex;flex-direction:column;flex:1 1 auto;min-height:0;overflow:hidden' }, [bar, pane]);
+    function draw(keep) {
+      bar.innerHTML = '';
+      secs.forEach(function (x) { bar.appendChild(h('button', { class: 'pst-tab' + (x[0] === THEME_TAB ? ' on' : ''), text: x[1], onclick: function () { THEME_TAB = x[0]; draw(false); } })); });
+      var t = keep ? pane.scrollTop : 0; pane.innerHTML = '';
+      var cur = secs.filter(function (x) { return x[0] === THEME_TAB; })[0];
+      pane.appendChild(cur[2]()); pane.scrollTop = t;
     }
-    function draw() {
-      var t = box.scrollTop; box.innerHTML = '';
-      box.appendChild(card('look', '🎨', '外观', '配色、分组颜色', lookSection));
-      if (S && S.mode === 'write') box.appendChild(card('wlib', '📚', '我的预设库', '写预设保存的预设：切换 / 删除', wlibSection));
-      if (!S || S.mode === 'edit') box.appendChild(card('native', '🧷', '酒馆原生界面', '在酒馆自己的预设页里用分组', nativeSection));
-      box.appendChild(card('ai', '🤖', 'AI 小助手', '开关、API、提示词', aiSettingsSection));
-      box.appendChild(card('vars', '🧩', '变量模板', '条目「变量」选择器里的自定义模板', varTplSection));
-      box.scrollTop = t;
-    }
-    draw();
-    box.style.maxHeight = 'none'; box.style.flex = '1 1 auto'; box.style.minHeight = '0';
+    draw(false);
     var dd = dialog('设置', '', [{ text: '好', primary: true }], box); dd.classList.add('pst-fulld');
     var hh = dd.querySelector('h3'); hh.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 10px';
     hh.appendChild(h('button', { class: 'pst-ib', html: SVG.close, title: '关闭', onclick: function () { dd.remove(); } }));
@@ -307,9 +301,9 @@ function pstStart() {
   '#pst-root .pst-ib.dis{opacity:.35;pointer-events:none}' +
   '#pst-root .pst-pb{height:38px;padding:0 14px;border-radius:12px;background:var(--ac);color:var(--on);font-weight:700;font-size:14px}' +
   '#pst-root .pst-pb.dis{opacity:.35;pointer-events:none}' +
-  '#pst-root .pst-tabs{display:flex;gap:4px;margin:8px 12px;padding:4px;border:1px solid var(--bd);border-radius:999px;background:var(--card)}' +
-  '#pst-root .pst-tab{flex:1 1 0;min-width:0;height:36px;border-radius:999px;font-size:14px;font-weight:600;color:var(--dim);background:transparent;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
-  '#pst-root .pst-tab.on{background:var(--ac);color:var(--on)}' +
+  '#pst-root .pst-tabs{display:flex;margin:2px 12px 0;border-bottom:1px solid var(--bd);flex:none}' +
+  '#pst-root .pst-tab{flex:1 1 0;min-width:0;height:44px;border-radius:0;font-size:15px;font-weight:600;color:var(--dim);background:transparent;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-bottom:3px solid transparent;margin-bottom:-1px}' +
+  '#pst-root .pst-tab.on{color:var(--tx);border-bottom-color:var(--ac)}' +
   '#pst-root .pst-gb{height:38px;padding:0 14px;border-radius:12px;border:1px solid var(--bd);background:var(--card);font-size:14px}' +
   '.pst-body1{flex:1;min-height:0;overflow-y:auto;padding:12px 12px calc(16px + env(safe-area-inset-bottom));overscroll-behavior:contain}' +
   '.pst-sec{font-size:13px;color:var(--dim);margin:14px 4px 8px}' +
@@ -852,11 +846,13 @@ function pstStart() {
     else if (write) hk.push(h('button', { class: 'pst-pb', text: '保存', onclick: saveWrite }));
     else hk.push(h('button', { class: 'pst-pb', text: '保存', onclick: saveChoice }));
     view.appendChild(h('div', { class: 'pst-hdr' }, hk));
-    if (edit) view.appendChild(h('div', { class: 'pst-pn', style: 'padding:8px 14px 0', text: '✏️ 正在编辑酒馆当前选中的预设。点「保存」后，酒馆里这个预设的内容会同步更新（只同步内容，样式不同步）。' }));
-    /* 酒馆当前预设编辑入口：顶部两个标签，左边当前启用的预设，右边写新预设 */
-    if (edit || (write && wHomeEdit())) view.appendChild(h('div', { class: 'pst-tabs' }, [
-      h('button', { class: 'pst-tab' + (edit ? ' on' : ''), text: '当前启用预设', onclick: function () { if (S.mode === 'write') leaveWrite(); } }),
-      h('button', { class: 'pst-tab' + (write ? ' on' : ''), text: '写新预设', onclick: function () { if (S.mode === 'edit') enterWrite(); } })]));
+    /* 酒馆当前预设编辑入口：顶部两个标签（只有底线高亮），下面一行小字 */
+    if (edit || (write && wHomeEdit())) {
+      view.appendChild(h('div', { class: 'pst-tabs' }, [
+        h('button', { class: 'pst-tab' + (edit ? ' on' : ''), text: '当前启用预设', onclick: function () { if (S.mode === 'write') leaveWrite(); } }),
+        h('button', { class: 'pst-tab' + (write ? ' on' : ''), text: '写新预设', onclick: function () { if (S.mode === 'edit') enterWrite(); } })]));
+      if (edit) view.appendChild(h('div', { class: 'pst-pn', style: 'padding:6px 14px 2px', text: '✏️ 正在编辑当前预设，点「保存」同步到酒馆。' }));
+    }
     else if (write) view.appendChild(h('div', { style: 'display:flex;align-items:center;gap:8px;padding:6px 10px 6px 14px;border-bottom:1px solid var(--bd)' }, [
       h('div', { class: 'pst-pn', style: 'padding:0;flex:1;min-width:0;font-size:13px', text: '✍️ 写预设：最下面可以写正则和脚本。向左滑或点 ← 回缝合界面；点标题改名。' }),
       h('button', { class: 'pst-gb', style: 'height:34px;padding:0 10px;font-size:13px;flex:none;color:#ff6b6b', text: '🗑 清空预设', onclick: wClear })]));
@@ -3452,6 +3448,7 @@ var PST_STITCH_JUDGE = [
       sel.value = (cur === '__custom__' || ps.some(function (p) { return p.id === cur; })) ? cur : '';
       sel.addEventListener('change', function () { pstSettings().aiProfile = sel.value; pstSave(); outTxt = ''; draw(); });
       wrap.appendChild(sel);
+      var btnRow = null;
       if (sel.value === '__custom__') {
         var c = st.aiCustom || {};
         function inp(ph, key, type) {
@@ -3462,16 +3459,16 @@ var PST_STITCH_JUDGE = [
         }
         wrap.appendChild(inp('地址，例如 https://api.xxx.com/v1', 'url'));
         wrap.appendChild(inp('密钥（API Key，没有可留空）', 'key', 'password'));
-        var mrow = h('div', { style: 'display:flex;gap:8px;align-items:center' }), minp = inp('模型名（可手填，或拉取后选择）', 'model');
-        minp.style.width = 'auto'; minp.style.flex = '1 1 auto'; minp.style.minWidth = '0';
-        mrow.appendChild(minp);
-        mrow.appendChild(h('button', { class: 'pst-gb', style: 'height:42px;padding:0 12px;font-size:13px;flex:none', text: '拉取模型', onclick: async function (e) {
+        var minp = inp('模型名（可手填，或拉取后选择）', 'model');
+        wrap.appendChild(minp);
+        btnRow = h('div', { style: 'display:flex;gap:8px' });
+        btnRow.appendChild(h('button', { class: 'pst-gb', style: 'height:42px;padding:0 12px;font-size:13px;flex:1 1 0', text: '拉取模型', onclick: async function (e) {
           var b = e.currentTarget, o = pstSettings().aiCustom || {}; b.textContent = '拉取中…';
           try { models = await pstAiFetchModels(o.url, o.key); mMsg = '拉到 ' + models.length + ' 个模型，在下面选一个。'; }
           catch (er) { models = []; mMsg = '✗ ' + (er && er.message || er); }
           draw();
         } }));
-        wrap.appendChild(mrow);
+        wrap.appendChild(btnRow);
         if (models.length) {
           var ms = h('select', { style: 'width:100%;height:42px;padding:0 12px;border-radius:10px;border:1px solid var(--bd2);background:var(--bg);color:var(--tx);font-size:14px' });
           ms.appendChild(h('option', { value: '', text: '— 从拉到的 ' + models.length + ' 个模型里选 —' }));
@@ -3499,13 +3496,14 @@ var PST_STITCH_JUDGE = [
       wrap.appendChild(setNote('任务没做完时，小嘎巴会自己接着调用 API 干下一轮，不用你说「继续」，聊天框里会显示第几轮。这里是一次任务最多自动跑几轮（每轮算一次 API 调用），到了上限会先停下等你。填 0 就是关闭，回到每轮都等你说「继续」。'));
       wrap.appendChild(setNote('悬浮对话里小嘎巴每次回复最多写多长，默认是最大值（200000），只是上限，实际只会按它真正写的字数计费。如果模型的上限比这个小，请求被拒绝时会自动降到它能接受的值并记住，不用你手动调。想手动限制的话，在这里填一个更小的数。会思考的模型，思考也算在里面。'));
       var out = h('div', { class: 'pst-pn', style: 'padding:0;word-break:break-all;white-space:pre-wrap', text: outTxt });
-      wrap.appendChild(h('button', { class: 'pst-gb', style: 'height:32px;padding:0 14px;font-size:13px;align-self:flex-start', text: '测试连接', onclick: async function () {
+      var tbtn = h('button', { class: 'pst-gb', style: 'height:32px;padding:0 14px;font-size:13px;align-self:flex-start', text: '测试连接', onclick: async function () {
         out.textContent = '测试中…';
         try { var t = await pstCallAI([{ role: 'user', content: '请只回复两个字母：OK' }], 64); outTxt = '✓ 连接正常（走的是：' + (pstCallAI.last || '') + '）\n模型回复：' + t.trim().slice(0, 60); }
         catch (e) { outTxt = '✗ ' + (e && e.message || e); }
         out.textContent = outTxt;
-      } }));
-      wrap.appendChild(out);
+      } });
+      if (btnRow) { tbtn.style.cssText = 'height:42px;padding:0 12px;font-size:13px;flex:1 1 0'; btnRow.insertBefore(tbtn, btnRow.firstChild); btnRow.parentNode.insertBefore(out, btnRow.nextSibling); }
+      else { wrap.appendChild(tbtn); wrap.appendChild(out); }
       wrap.appendChild(h('div', { style: 'height:1px;background:var(--bd);margin:6px 0' }));
       wrap.appendChild(label('问答小助手的知识库（世界书）'));
       wrap.appendChild(kbBox);
@@ -4907,36 +4905,108 @@ var PST_STITCH_JUDGE = [
       + (vecSkip ? '；🔗向量化且没填关键词的 ' + vecSkip + ' 条没法匹配，已跳过' : '') + (fail.length ? '；⚠ 读取失败：' + fail.join('、') : '') + '。';
     return { text: parts.join('\n\n'), note: note };
   }
+  /* 上传的文件 → 酒馆世界书格式（已经是酒馆格式的原样保留；角色卡里的 character_book、数组写法的会转一下） */
+  function kbConvert(j) {
+    var src = j; if (src && src.character_book) src = src.character_book; else if (src && src.data && src.data.character_book) src = src.data.character_book;
+    var es = src && src.entries; if (!es || typeof es !== 'object') return null;
+    if (!Array.isArray(es)) { var ks = Object.keys(es); if (!ks.length) return null; var f = es[ks[0]]; if (f && typeof f === 'object' && f.uid != null) return src; }
+    var arr = (Array.isArray(es) ? es : Object.keys(es).map(function (k) { return es[k]; })).filter(function (e) { return e && typeof e === 'object'; });
+    if (!arr.length) return null;
+    var out = {}, used = {};
+    arr.forEach(function (e, i) {
+      var uid = typeof e.uid === 'number' ? e.uid : (typeof e.id === 'number' ? e.id : i); while (used[uid]) uid++; used[uid] = 1;
+      function keys(v) { return Array.isArray(v) ? v.map(String) : (typeof v === 'string' ? v.split(',').map(function (x) { return x.trim(); }).filter(Boolean) : []); }
+      out[uid] = Object.assign({ selective: true, selectiveLogic: 0, constant: false, vectorized: false, order: 100, position: 0, excludeRecursion: false, probability: 100, useProbability: true, depth: 4, group: '', addMemo: true }, e, {
+        uid: uid, key: keys(e.key || e.keys), keysecondary: keys(e.keysecondary || e.secondary_keys), comment: String(e.comment || e.name || ''), content: String(e.content == null ? '' : e.content),
+        constant: !!e.constant, disable: e.disable === true || e.enabled === false, order: typeof e.order === 'number' ? e.order : (typeof e.insertion_order === 'number' ? e.insertion_order : 100), displayIndex: i });
+    });
+    return { entries: out };
+  }
+  async function kbUploadOne(file) {
+    var text = await file.text(), j; try { j = JSON.parse(text); } catch (e) { throw new Error('不是有效的 JSON 文件'); }
+    var data = kbConvert(j); if (!data) throw new Error('没找到世界书条目（entries）');
+    var base = String(file.name || '').replace(/\.[^.]*$/, '').replace(/[\\/:*?"<>|]/g, '_').trim().slice(0, 80) || '上传世界书';
+    var exist = []; try { exist = await wbNames(true); } catch (e) {}
+    var nm = base, k = 2; while (exist.indexOf(nm) >= 0) nm = base + ' (' + (k++) + ')';
+    var r = await P.fetch('/api/worldinfo/edit', { method: 'POST', headers: await getHeaders(), body: JSON.stringify({ name: nm, data: data }) });
+    if (!r.ok) throw new Error('存进酒馆失败（' + r.status + '）');
+    KB.cache[nm] = null;
+    var st = pstSettings(), up = Array.isArray(st.aiKbUp) ? st.aiKbUp : [], sl = Array.isArray(st.aiKb) ? st.aiKb : [];
+    if (up.indexOf(nm) < 0) st.aiKbUp = up.concat([nm]); if (sl.indexOf(nm) < 0) st.aiKb = sl.concat([nm]); pstSave();
+    try { await wbNames(true); } catch (e) {}
+    try { var cx = pstCtx(); if (cx && typeof cx.updateWorldInfoList === 'function') await cx.updateWorldInfoList(); } catch (e) {}
+    return nm;
+  }
   function kbSection() {
-    var wrap = h('div', { style: 'display:flex;flex-direction:column;gap:8px' }), names = null, out = '';
+    var wrap = h('div', { style: 'display:flex;flex-direction:column;gap:8px' }), names = null, out = '', upOpen = false, tvOpen = false, tvKw = '', msg = '';
+    var fi = D.createElement('input'); fi.type = 'file'; fi.accept = '.json,application/json'; fi.multiple = true; fi.style.display = 'none';
+    fi.addEventListener('change', async function () {
+      var files = Array.prototype.slice.call(fi.files || []); fi.value = ''; if (!files.length) return;
+      msg = '上传中…'; draw();
+      var ok = [], bad = [];
+      for (var i = 0; i < files.length; i++) { try { ok.push(await kbUploadOne(files[i])); } catch (e) { bad.push(files[i].name + '：' + (e && e.message || e)); } }
+      msg = (ok.length ? '✓ 已上传 ' + ok.length + ' 本：' + ok.join('、') + '（同时存进了酒馆的世界书，已默认启用；酒馆自己的世界书列表可能要刷新页面才看得到）' : '') + (bad.length ? (ok.length ? '\n' : '') + '✗ ' + bad.join('\n') : '');
+      if (ok.length) upOpen = true; draw();
+    });
+    function selArr() { return Array.isArray(pstSettings().aiKb) ? pstSettings().aiKb : []; }
+    function upArr() { return Array.isArray(pstSettings().aiKbUp) ? pstSettings().aiKbUp : []; }
+    function toggle(n) { var sl = selArr(); pstSettings().aiKb = sl.indexOf(n) >= 0 ? sl.filter(function (x) { return x !== n; }) : sl.concat([n]); pstSave(); draw(); }
     function draw() {
       wrap.innerHTML = '';
       wrap.appendChild(setNote('选几本酒馆世界书，当问答小助手（悬浮小机器人）的知识库。不是每次回复都查：闲聊它直接回，需要写法指导时（回答预设写法问题、动手改写之前）才由它自己检索。检索时的匹配规则和酒馆世界书一样：🔵常驻条目都会带上；🟢关键词条目，要在关键词和你最近几句话里出现关键词才读（读到时对话里会提示「已匹配到某某关键词」）；🔗向量化条目酒馆靠向量模型按意思匹配，缝缝器做不到：有关键词的当关键词条目用，没填关键词的会跳过。'));
-      if (names === null) { wrap.appendChild(setNote('正在读取世界书列表…')); return; }
-      if (!names.length) { wrap.appendChild(setNote('酒馆里还没有世界书。')); return; }
-      var sel = Array.isArray(pstSettings().aiKb) ? pstSettings().aiKb : [], list = h('div', { style: 'display:flex;flex-direction:column;gap:6px;max-height:240px;overflow-y:auto;overscroll-behavior:contain' });
-      names.forEach(function (n) {
-        var on = sel.indexOf(n) >= 0;
-        list.appendChild(setRow(n, on, function () { pstSettings().aiKb = on ? sel.filter(function (x) { return x !== n; }) : sel.concat([n]); pstSave(); draw(); }));
-      });
-      wrap.appendChild(list);
-      wrap.appendChild(setNote(sel.length ? '已选 ' + sel.length + ' 本。' : '还没选，问答小助手就不读知识库。'));
-      var o = h('div', { class: 'pst-pn', style: 'padding:0;white-space:pre-wrap;word-break:break-all', text: out });
-      wrap.appendChild(h('button', { class: 'pst-gb', style: 'height:32px;padding:0 14px;font-size:13px;align-self:flex-start', text: '测试读取', onclick: async function () {
-        o.textContent = '读取中…'; var lines = [];
-        for (var i = 0; i < sel.length; i++) {
-          try {
-            KB.cache[sel[i]] = null; var es = await kbLoad(sel[i]), c = 0, k = 0, v = 0, d = 0;
-            es.forEach(function (e) { if (e.disable === true || e.enabled === false) d++; else if (e.constant === true) c++; else if (e.vectorized === true) v++; else k++; });
-            lines.push('《' + sel[i] + '》🔵常驻 ' + c + '｜🟢关键词 ' + k + '｜🔗向量化 ' + v + '｜已禁用 ' + d);
-          } catch (e) { lines.push('《' + sel[i] + '》✗ ' + (e && e.message || e)); }
+      var up = upArr(), sel = selArr();
+      wrap.appendChild(h('div', { style: 'display:flex;gap:8px' }, [
+        h('button', { class: 'pst-gb', style: 'height:42px;padding:0 10px;font-size:13px;flex:1 1 0', text: '📁 从本地上传', onclick: function () { fi.click(); } }),
+        h('button', { class: 'pst-gb', style: 'height:42px;padding:0 10px;font-size:13px;flex:1 1 0' + (tvOpen ? ';border-color:var(--ac)' : ''), text: '📚 读取酒馆世界书', onclick: function () {
+          tvOpen = !tvOpen; if (tvOpen && names === null) wbNames().then(function (l) { names = l; draw(); }).catch(function () { names = []; draw(); }); draw();
+        } })]));
+      wrap.appendChild(fi);
+      if (msg) wrap.appendChild(h('div', { class: 'pst-pn', style: 'padding:0;white-space:pre-wrap;word-break:break-all', text: msg }));
+      if (up.length) {
+        var onN = up.filter(function (n) { return sel.indexOf(n) >= 0; }).length;
+        wrap.appendChild(h('button', { class: 'pst-gb', style: 'width:100%;height:44px;justify-content:flex-start;padding:0 14px;font-size:14px;font-weight:700', text: (upOpen ? '▾ ' : '▸ ') + '📦 已上传的世界书（' + up.length + ' 本，启用 ' + onN + ' 本）', onclick: function () { upOpen = !upOpen; draw(); } }));
+        if (upOpen) {
+          var ul = h('div', { style: 'display:flex;flex-direction:column;gap:6px;max-height:240px;overflow-y:auto;overscroll-behavior:contain' });
+          up.forEach(function (n) { ul.appendChild(setRow(n, sel.indexOf(n) >= 0, function () { toggle(n); })); });
+          wrap.appendChild(ul);
+          wrap.appendChild(setNote('点一下启用 / 取消。这些世界书同时存进了酒馆的世界书里，启用规则（常驻 / 关键词）按酒馆的来。'));
         }
-        out = lines.join('\n') || '还没选世界书'; o.textContent = out;
-      } }));
-      wrap.appendChild(o);
+      }
+      if (tvOpen) {
+        wrap.appendChild(h('div', { style: 'height:1px;background:var(--bd);margin:2px 0' }));
+        if (names === null) wrap.appendChild(setNote('正在读取酒馆里的世界书列表…'));
+        else if (!names.length) wrap.appendChild(setNote('酒馆里还没有世界书。'));
+        else {
+          var tl = h('div', { style: 'display:flex;flex-direction:column;gap:6px;max-height:260px;overflow-y:auto;overscroll-behavior:contain' }), tn = setNote('');
+          var tdraw = function () {
+            tl.innerHTML = '';
+            var pool = names.filter(function (n) { return up.indexOf(n) < 0 && (!tvKw || n.toLowerCase().indexOf(tvKw) >= 0); }), shown = pool.slice(0, 100);
+            shown.forEach(function (n) { tl.appendChild(setRow(n, sel.indexOf(n) >= 0, function () { toggle(n); })); });
+            tn.textContent = pool.length ? (pool.length > 100 ? '共 ' + pool.length + ' 本，只显示前 100 本，用上面的搜索缩小范围。' : '共 ' + pool.length + ' 本。') : '没有匹配的世界书。';
+          };
+          wrap.appendChild(h('input', { class: 'pst-in', placeholder: '搜索世界书名…', value: tvKw, style: 'width:100%;flex:none', oninput: function (e) { tvKw = e.target.value.trim().toLowerCase(); tdraw(); } }));
+          wrap.appendChild(tl); wrap.appendChild(tn); tdraw();
+        }
+      }
+      var tvSel = sel.filter(function (n) { return up.indexOf(n) < 0; });
+      wrap.appendChild(setNote(sel.length ? '已启用 ' + sel.length + ' 本（上传 ' + (sel.length - tvSel.length) + ' 本，酒馆 ' + tvSel.length + ' 本）。' : '还没选，问答小助手就不读知识库。'));
+      if (sel.length) {
+        var o = h('div', { class: 'pst-pn', style: 'padding:0;white-space:pre-wrap;word-break:break-all', text: out });
+        wrap.appendChild(h('button', { class: 'pst-gb', style: 'height:32px;padding:0 14px;font-size:13px;align-self:flex-start', text: '测试读取', onclick: async function () {
+          o.textContent = '读取中…'; var lines = [];
+          for (var i = 0; i < sel.length; i++) {
+            try {
+              KB.cache[sel[i]] = null; var es = await kbLoad(sel[i]), c = 0, k = 0, v = 0, d = 0;
+              es.forEach(function (e) { if (e.disable === true || e.enabled === false) d++; else if (e.constant === true) c++; else if (e.vectorized === true) v++; else k++; });
+              lines.push('《' + sel[i] + '》🔵常驻 ' + c + '｜🟢关键词 ' + k + '｜🔗向量化 ' + v + '｜已禁用 ' + d);
+            } catch (e) { lines.push('《' + sel[i] + '》✗ ' + (e && e.message || e)); }
+          }
+          out = lines.join('\n') || '还没选世界书'; o.textContent = out;
+        } }));
+        wrap.appendChild(o);
+      }
     }
     draw();
-    wbNames().then(function (l) { names = l; draw(); }).catch(function () { names = []; draw(); });
     return wrap;
   }
   function aiKbOn() { var n = pstSettings().aiKb; return Array.isArray(n) && n.length > 0; }
@@ -5108,16 +5178,17 @@ var PST_STITCH_JUDGE = [
       foot.textContent = '已选 ' + cnt + ' 条，约 ' + chars + ' 字';
       foot.style.color = '';
     }
-    [note, search, quick, list, foot].forEach(function (x) { m.body.appendChild(x); });
+    var presetPane = h('div', { style: 'display:flex;flex-direction:column;gap:10px' }, [quick, list, foot]), wbPane = h('div', { style: 'display:none;flex-direction:column;gap:10px' }), stab = 'preset', stabs = h('div', { class: 'pst-tabs', style: 'margin:0' });
+    m.body.appendChild(note); m.body.appendChild(search); m.body.appendChild(presetPane); m.body.appendChild(wbPane);
     /* 编辑入口：再加上当前角色这次聊天启用的世界书（只读） */
     var wbDraw = function () {};
     if (S && S.mode === 'edit') {
       AI.wbScope = AI.wbScope || {};
       var wcol = {}, wlist = h('div', { style: 'flex:none;min-height:44px;max-height:34vh;overflow-y:auto;border:1px solid var(--bd);border-radius:10px;padding:4px' }), wfoot = h('div', { class: 'pst-pn', style: 'padding:0' });
       var wrf = h('button', { class: 'pst-gb', style: 'height:30px;padding:0 10px;font-size:12px', text: '🔄 重新读取', onclick: function () { load(true); } });
-      m.body.appendChild(h('div', { style: 'display:flex;align-items:center;gap:8px;margin-top:6px' }, [h('b', { style: 'flex:1;font-size:14px', text: '世界书（当前角色这次聊天启用的）' }), wrf]));
-      m.body.appendChild(h('div', { class: 'pst-pn', style: 'padding:0', text: '只读：小嘎巴能看到这些世界书的条目标题，勾选的才能读正文，用来一起排查问题；它改不了世界书。🚫 屏蔽过的条目勾不了。' }));
-      m.body.appendChild(wlist); m.body.appendChild(wfoot);
+      wbPane.appendChild(h('div', { style: 'display:flex;align-items:center;gap:8px;margin-top:2px' }, [h('b', { style: 'flex:1;font-size:14px', text: '世界书（当前角色这次聊天启用的）' }), wrf]));
+      wbPane.appendChild(h('div', { class: 'pst-pn', style: 'padding:0', text: '只读：小嘎巴能看到这些世界书的条目标题，勾选的才能读正文，用来一起排查问题；它改不了世界书。🚫 屏蔽过的条目勾不了。' }));
+      wbPane.appendChild(wlist); wbPane.appendChild(wfoot);
       var wput = function (arr, on) { arr.forEach(function (x) { if (on) AI.wbScope[x.k] = true; else delete AI.wbScope[x.k]; }); wbDraw(); };
       wbDraw = function () {
         wlist.innerHTML = '';
@@ -5149,6 +5220,14 @@ var PST_STITCH_JUDGE = [
       };
       var load = function (force) { if (force) AI.wbBooks = null; wbDraw(); aiWbRefresh(force).then(function () { if (m.d.isConnected) wbDraw(); }, function () { AI.wbBooks = []; if (m.d.isConnected) wbDraw(); }); };
       if (AI.wbBooks) wbDraw(); else load(false);
+    }
+    if (S && S.mode === 'edit') {
+      var stabDraw = function () {
+        stabs.innerHTML = '';
+        [['preset', '预设'], ['wb', '世界书']].forEach(function (x) { stabs.appendChild(h('button', { class: 'pst-tab' + (stab === x[0] ? ' on' : ''), text: x[1], onclick: function () { stab = x[0]; stabDraw(); } })); });
+        presetPane.style.display = stab === 'preset' ? 'flex' : 'none'; wbPane.style.display = stab === 'wb' ? 'flex' : 'none';
+      };
+      m.body.insertBefore(stabs, search); stabDraw();
     }
     var draw0 = draw; draw = function () { draw0(); wbDraw(); };
     aiBtns(m.row, [{ text: '完成', primary: true, fn: function () { m.d.remove(); aiRender(); } }]);
