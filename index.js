@@ -526,7 +526,22 @@ function pstStart() {
      酒馆自带的 savePreset 默认会自己“切换/加载”一次预设；之前这里保存后又手动 selectPreset 一次，
      等于重载两次，酒馆助手就弹出两个“刷新预设正则和脚本”。现在 savePreset 只存不切换，
      如果这个预设正是酒馆当前在用的，才补一次（且只有一次）重载，让酒馆内存和文件一致。 */
-  async function overwritePreset(name, preset, force) {
+  /* 只改酒馆内存里的内容并刷新列表，不切换预设：不会触发“刷新预设正则和脚本”，也不会弹重新加载聊天 */
+  async function liveSync(preset) {
+    try {
+      var c = stCtx(), live = c && c.chatCompletionSettings; if (!live) return false;
+      var cp = function (o) { return JSON.parse(JSON.stringify(o)); };
+      if (Array.isArray(preset.prompts)) live.prompts = cp(preset.prompts);
+      if (Array.isArray(preset.prompt_order)) live.prompt_order = cp(preset.prompt_order);
+      if (preset.extensions && typeof preset.extensions === 'object' && live.extensions && typeof live.extensions === 'object') live.extensions = cp(preset.extensions);
+    } catch (e) { return false; }
+    try {
+      var mod = await P.eval("import('/scripts/openai.js')");
+      if (mod && mod.promptManager && typeof mod.promptManager.render === 'function') mod.promptManager.render(false);
+    } catch (e) {}
+    return true;
+  }
+  async function overwritePreset(name, preset, force, liveOnly) {
     var c = stCtx(), pm = null, mode = '', err = '';
     try { pm = c && c.getPresetManager && c.getPresetManager('openai'); } catch (e) {}
     var isCur = curLoadedName() === name;
@@ -534,7 +549,8 @@ function pstStart() {
       try { await pm.savePreset(name, preset, false); mode = 'pm'; } catch (e) { err = String(e && e.message || e); }
     }
     if (!mode) { await savePreset(name, preset); mode = 'raw'; }
-    if (mode === 'pm' && (isCur || force)) {
+    if (mode === 'pm' && liveOnly) { if (isCur) await liveSync(preset); }
+    else if (mode === 'pm' && (isCur || force)) {
       try { var v = pm.findPreset(name); if (v != null && pm.selectPreset) { pm.selectPreset(v); dedupeToasts(); } } catch (e) {}
     }
     return { mode: mode, err: err, isCur: isCur };
@@ -615,12 +631,13 @@ function pstStart() {
       '酒馆页面列表（你看到的）：' + t(r.dom, '已是新顺序', '还是旧顺序');
   }
   var sleep = function (ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); };
-  async function checkAndReport(name, preset) {
+  async function checkAndReport(name, preset, liveOnly) {
     await sleep(800);
     var r = await verifySync(name, preset);
     if (r.bad && r.file !== false) {
       /* 文件是对的、酒馆没跟上：再让酒馆重新加载一次这个预设 */
-      try { var c = stCtx(), pm = c && c.getPresetManager && c.getPresetManager('openai'); var v = pm && pm.findPreset(name); if (v != null && pm.selectPreset) pm.selectPreset(v); } catch (e) {}
+      if (liveOnly) await liveSync(preset);
+      else try { var c = stCtx(), pm = c && c.getPresetManager && c.getPresetManager('openai'); var v = pm && pm.findPreset(name); if (v != null && pm.selectPreset) pm.selectPreset(v); } catch (e) {}
       await sleep(1000);
       r = await verifySync(name, preset);
     }
@@ -632,9 +649,9 @@ function pstStart() {
     var name = S.main;
     try {
       var preset = exportPreset();
-      var res = await overwritePreset(name, preset, S.mode === 'edit');
+      var res = await overwritePreset(name, preset, false, true);
       S.dirty = false; clearAiTags(); tgAfterSave(name, preset);
-      if (res.mode === 'pm') { toast('已保存，正在核对酒馆里是否同步…'); checkAndReport(name, preset); }
+      if (res.mode === 'pm') { toast('已保存，正在核对酒馆里是否同步…'); checkAndReport(name, preset, true); }
       else dialog('保存成功', '已保存到「' + name + '」。这个版本的酒馆需要刷新页面，才会显示最新内容；不刷新的话，酒馆里还是旧内容，之后它自己保存时可能盖掉这次改动。' + (res.err ? '（酒馆自带同步没成功，原因：' + res.err + '）' : ''), [{ text: '稍后' }, { text: '刷新页面', primary: true, fn: function () { P.location.reload(); } }]);
     } catch (e) { dialog('保存失败', String(e && e.message || e), [{ text: '好', primary: true }]); }
   }
