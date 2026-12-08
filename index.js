@@ -3077,7 +3077,7 @@ function pstStart() {
   ].join('\n');
   var AI_SYS_RULES = '【两套规则，按需去读】你手上有两套规则，需要时用操作单读取，缝缝器会把全文发还给你：{"op":"read_rules","which":["write","stitch"],"why":""}。write = 写提示词规则：写或改任何条目的内容（rewrite、add 的 content）之前先读；stitch = 缝合规则：新增条目、把别处的条目放进预设、涉及变量的 set / get 登记、决定排放位置之前先读。只是移动、开关、重命名这类小操作，或者只是聊天回答，不用读。读规则的这一轮不要同时给改动操作；已经读过的规则不用重复读。没读过规则就给了写内容或新增条目的操作单，缝缝器会先拦下来，让你读完再重给。';
   var AI_SYS_NOTALK = '【别只说不做】用户让你做事时，要做的操作必须在同一条回复里用 <ops> 给出来；不要只说「我会…」「我先…」就结束，那样程序会当成你说完了、什么都不会发生。需要先读资料，就用读取操作，读完会自动接着让你回答。';
-  var AI_SYS_LOOP = '【连续干活】你可以像代理一样分多轮把一个大任务做完，不用等用户说「继续」。如果这一轮做完后任务还有没做完的部分（比如操作单太长、先给了前一批，或者还要接着写正则、改世界书相关条目等），就在回复的最末尾单独写一行 <next/>：缝缝器执行完这一轮的操作后，会自动叫你接着做下一轮。任务全部做完、需要问用户问题、或者在等用户做决定时，不要写 <next/>。每一轮都要有实际进展，不要空转。';
+  var AI_SYS_LOOP = '【连续干活】你可以像代理一样分多轮把一个大任务做完，不用等用户说「继续」。如果这一轮做完后任务还有没做完的部分（比如操作单太长、先给了前一批，或者还要接着写正则、改世界书相关条目等），就在回复的最末尾单独写一行 <next/>：缝缝器执行完这一轮的操作后，会自动叫你接着做下一轮。任务全部做完、需要问用户问题、或者在等用户做决定时，不要写 <next/>。每一轮都要有实际进展，不要空转。说了「我先去读 / 我接着改 / 再给你重写」这类话，就必须在同一条回复里把操作单（<ops>）给出来，或者在末尾写 <next/>，不能只说不做就结束这一轮。';
   var AI_SYS_COPY = [
     '【改写条目 = 新建副本】rewrite 不会覆盖原条目：缝缝器会在原条目正下方新建一个加编号的副本，把新内容写进副本，副本默认关闭、带 AI 标记，原条目保持不动，用户测试后自己决定启用哪个。所以 rewrite 时写出副本的完整内容即可。你自己建的副本（目录里标「AI副本」的）再改写会直接改副本本身。写预设模式下，内容为空的条目和这一批里刚新增的条目，改写会直接改它本身。'
   ].join('\n');
@@ -4866,10 +4866,13 @@ var PST_STITCH_JUDGE = [
   function aiRender() {
     if (!AI.box) return;
     var b = AI.box; b.innerHTML = '';
-    AI.msgs.forEach(function (m) {
+    var lastA = -1; AI.msgs.forEach(function (m, i) { if (m.role === 'assistant' && (m.text || m.planText)) lastA = i; });
+    var hasUser = AI.msgs.some(function (m) { return m.role === 'user'; });
+    AI.msgs.forEach(function (m, mi) {
       if (m.role === 'user') { if (!m.hidden) b.appendChild(h('div', { class: 'aib u', text: m.text })); }
       else if (m.role === 'assistant') {
         if (m.text) { var ab = h('div', { class: 'aib a', text: m.text }); ab.appendChild(aiCopyBtn(m.text)); b.appendChild(ab); }
+        if (mi === lastA && hasUser && !AI.busy && !AI.queue) b.appendChild(h('button', { class: 'pst-gb', style: 'align-self:flex-end;height:30px;font-size:13px;margin:-4px 4px 4px', text: '▶ 继续做', title: '它停下了就点这个，不用打字', onclick: function () { if (AI.busy) return; AI.depth = 0; AI.loop = 0; AI.idle = 0; AI.kbDone = false; aiSend('用户点了「继续做」：请接着把这次任务没做完的部分做完。不要再解释计划、也不要再检索知识库或重复读规则，直接给出带 <ops> 的操作单；真的全做完了就简单说一下结果。'); } }));
         if (m.planText) b.appendChild(h('div', { class: 'aib p', text: '准备做这几步' + (m.auto ? '（你点同意后一次做完）' : '（确认后才执行）') + '：\n' + m.planText }));
       } else if (m.undo) {
         b.appendChild(h('div', { class: 'aib s', text: m.text }));
@@ -5109,7 +5112,7 @@ var PST_STITCH_JUDGE = [
   async function aiSend(auto) {
     if (AI.busy) return;
     var txt = auto || (AI.input && AI.input.value.trim()); if (!txt) return;
-    if (!auto) { AI.input.value = ''; AI.kbText = ''; AI.depth = 0; AI.loop = 0; AI.calls = 0; AI.kbDone = false; }
+    if (!auto) { AI.input.value = ''; AI.kbText = ''; AI.depth = 0; AI.loop = 0; AI.calls = 0; AI.kbDone = false; AI.idle = 0; }
     AI.calls = (AI.calls || 0) + 1;
     AI.more = false;
     if (AI.queue) { AI.queue = null; AI.msgs.push({ role: 'sys', text: '上一份操作单还没处理完，已取消剩余步骤。' }); }
@@ -5135,7 +5138,7 @@ var PST_STITCH_JUDGE = [
       if (!pre.handled && ops.length) {
         var needW = ops.some(function (o) { return o.op === 'rewrite' || o.op === 'add'; }), needS = !AI.stitch && ops.some(function (o) { return o.op === 'add' || o.op === 'var_line' || o.op === 'stitch'; });
         var miss = []; if (needW && !AI.rulesSeen.write) miss.push('write'); if (needS && !AI.rulesSeen.stitch) miss.push('stitch');
-        if (miss.length && AI.depth < 4) {
+        if (miss.length && AI.depth < 8) {
           miss.forEach(function (k) { AI.rulesSeen[k] = true; });
           ops = []; again = true;
           var mn = miss.map(function (k) { return '「' + RN[k] + '」'; }).join('、');
@@ -5157,7 +5160,7 @@ var PST_STITCH_JUDGE = [
           if (kbr) { if (kbr.text) AI.kbText = (AI.kbText ? AI.kbText + '\n\n' : '') + kbr.text; notes.push('🔎 小嘎巴查了知识库（关键词：' + pre.kws.join('、') + '）\n' + kbr.note); }
           else notes.push('📚 没有选知识库，跳过检索。');
         }
-        if (!ops.length) { if (AI.depth < 4) again = true; else notes.push('（读取、检索已经好几轮了，先按手头的资料来。）'); }
+        if (!ops.length) { if (AI.depth < 8) again = true; else notes.push('（读取、检索已经好几轮了，先按手头的资料来。）'); }
       }
       var m = { role: 'assistant', text: pr.text || (ops.length || again ? '' : (pre.handled ? '（资料查了好几轮了，先说到这儿，你告诉我下一步想怎么做就行。）' : aiClean(raw))), histText: again ? '（我先去查了资料）' : '', ops: ops, auto: aiAuto() };
       if (ops.length) m.planText = ops.map(function (o, i) { return (i + 1) + '. ' + aiPlan(o).text; }).join('\n');
@@ -5165,6 +5168,11 @@ var PST_STITCH_JUDGE = [
       AI.msgs.push(m);
       if (pr.err) AI.msgs.push({ role: 'sys', text: '⚠ ' + pr.err });
       if (AI.stitch && ops.length && !pre.needAsk && !pr.more) { pr.more = true; AI.moreStitch = true; }
+      if (!pr.more && !again && !pre.needAsk && !pre.handled && !ops.length && aiLoopMax() > 0 && AI.loop < aiLoopMax() && aiPromise(pr.text || raw)) {
+        /* 它只是嘴上说了要去做、却没给操作单也没写 <next/>：缝缝器替它把下一轮叫起来，最多连着两次，免得空转 */
+        AI.idle = (AI.idle || 0) + 1;
+        if (AI.idle <= 2) pr.more = true; else { AI.idle = 0; AI.msgs.push({ role: 'sys', text: '⚠ 小嘎巴连着两次只说要做、没有真正给出操作单，先停下了。可以对它说「直接给操作单」。' }); }
+      } else if (ops.length || pre.handled) AI.idle = 0;
       if (!again && !(pre.needAsk)) { if (pr.more) AI.more = true; else if (AI.loop > 0) AI.msgs.push({ role: 'sys', text: '✅ 小嘎巴说这次任务做完了（连续干了 ' + (AI.loop + 1) + ' 轮）。' + (ops.length ? '（最后这批操作还要你确认）' : '') }); }
       if (ops.length) AI.queue = { ops: ops, i: 0, popup: aiAuto() };
       if (ops.length && aiAuto()) { AI.busy = false; aiRender(); aiPlanConfirm(m); }
@@ -5175,6 +5183,11 @@ var PST_STITCH_JUDGE = [
     } finally { if (AI.forS === sess) { AI.busy = false; AI.ctrl = null; aiRender(); } }
     if (again && AI.forS === sess) { AI.depth++; AI.msgs.push({ role: 'sys', text: '⏳ 资料读好了，小嘎巴接着干（第 ' + ((AI.calls || 1) + 1) + ' 次调用）…' }); aiSend(rulesRetry || ('资料已读好，请继续。' + (AI.kbDone ? '知识库已经检索过了，不要再给 search_kb；规则读过的也不要再读。请直接给出这次要做的操作单（有 <ops> 标签），或者直接回答用户。' : ''))); return; }
     if (AI.forS === sess && !AI.queue) aiLoopNext();
+  }
+  function aiPromise(t) {
+    t = String(t || '').replace(/<[^>]+>/g, '').replace(/\*\*/g, '').trim(); if (!t || t.length > 600) return false;
+    if (/[？?]\s*$/.test(t)) return false;
+    return /(我(先|这就|马上|接着|再|去|来|会先|会去)|接着(给|做|写|改)|随后|稍后|再给你|给你重写|给你改|Reading|Reviewing|读取.{0,12}后|核对.{0,12}后)/.test(t);
   }
   function aiLoopMax() { var v = parseInt(pstSettings().aiLoopMax, 10); return v >= 0 ? Math.min(v, 50) : 10; }
   /* 自动继续：这一轮说了 <next/>（或操作单被截断），等这一轮的操作处理完，就自己再调用一次 API */
@@ -5187,7 +5200,7 @@ var PST_STITCH_JUDGE = [
     if (AI.loop >= mx) { AI.msgs.push({ role: 'sys', text: '⏸ 已经自动连续干了 ' + mx + ' 轮，先停一下（设置里可以调轮数）。没做完的话对它说「继续」。' }); aiRender(); return; }
     AI.loop++; AI.depth = 0;
     AI.msgs.push({ role: 'sys', text: '⏳ 第 ' + (AI.loop + 1) + ' 轮：小嘎巴接着干…' });
-    aiSend('【缝缝器自动继续，第 ' + (AI.loop + 1) + ' 轮】' + (res ? '上一轮的操作结果：' + res + '\n' : '') + '请接着做这次任务里还没做完的部分（预设现在的样子以上面的目录为准）。还没做完就在末尾写 <next/>；全部做完就简单告诉用户做了什么，不要再写 <next/>。');
+    aiSend('【缝缝器自动继续，第 ' + (AI.loop + 1) + ' 轮】' + (res ? '上一轮的操作结果：' + res + '\n' : '') + (AI.idle ? '你上一轮只说了打算做什么，没有给出操作单。这一轮不要再解释计划，直接给出带 <ops> 的操作单。' : '') + '请接着做这次任务里还没做完的部分（预设现在的样子以上面的目录为准）。还没做完就在末尾写 <next/>；全部做完就简单告诉用户做了什么，不要再写 <next/>。');
   }
   function aiMaxTok() {
     var st = pstSettings(), v = parseInt(st.aiMaxTokens, 10); v = v >= 1000 ? Math.min(v, 200000) : 200000;
