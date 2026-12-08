@@ -3971,6 +3971,28 @@ var PST_STITCH_JUDGE = [
     }
     return out;
   }
+  function aiBareOps(t) {
+    var out = [], rest = '', i = 0, n = t.length;
+    while (i < n) {
+      var st = t.indexOf('{', i);
+      if (st < 0) { rest += t.slice(i); break; }
+      var depth = 0, instr = false, esc = false, j = st, endAt = -1;
+      for (; j < n; j++) {
+        var c = t[j];
+        if (instr) { if (esc) esc = false; else if (c === '\\') esc = true; else if (c === '"') instr = false; }
+        else if (c === '"') instr = true;
+        else if (c === '{') depth++;
+        else if (c === '}') { depth--; if (depth === 0) { endAt = j; break; } }
+      }
+      if (endAt < 0) { rest += t.slice(i); break; }
+      var chunk = t.slice(st, endAt + 1), o = null;
+      if (/"op"\s*:/.test(chunk)) { try { o = JSON.parse(chunk); } catch (e1) { try { o = JSON.parse(aiFixJson(chunk)); } catch (e2) { o = null; } } }
+      if (o && typeof o === 'object' && AI_OPS.indexOf(o.op) >= 0) { out.push(o); rest += t.slice(i, st); }
+      else rest += t.slice(i, endAt + 1);
+      i = endAt + 1;
+    }
+    return { ops: out, rest: rest.replace(/```json|```/g, '').replace(/\n{3,}/g, '\n\n').trim() };
+  }
   function aiParse(raw) {
     var t = String(raw || '').replace(/<think(ing)?>[\s\S]*?<\/think(ing)?>/gi, ''), err = '', ops = [];
     var m = t.match(/<ops>([\s\S]*?)<\/ops>/i);
@@ -3990,6 +4012,10 @@ var PST_STITCH_JUDGE = [
       ops = aiSalvageOps(t.slice(t.search(/<ops>/i) + 5).replace(/```json|```/g, ''));
       err = ops.length ? '这份操作单写到一半被截断了（一次回复的输出长度到上限了），已保留写完整的前 ' + ops.length + ' 步；对它说「继续」，它会接着做后面的。也可以到设置里把「小嘎巴最大回复长度（tokens）」调大。' : '操作单被截断，已忽略（对它说「继续」，让它分批、每批短一点再给）';
       t = t.replace(/<ops>[\s\S]*$/i, '');
+    }
+    if (!ops.length && !m && !/<ops>/i.test(t)) {
+      /* 模型忘了套 <ops> 标签、直接吐了 {"op":...} 的情况：按操作单认下来，别当成普通文字显示 */
+      var bare = aiBareOps(t); if (bare.ops.length) { ops = bare.ops; t = bare.rest; }
     }
     var more = /<next\s*\/?>/i.test(t) || (/<ops>/i.test(String(raw || '')) && !/<\/ops>/i.test(String(raw || '')));
     t = t.replace(/<\/?next\s*\/?>/gi, '');
@@ -4577,7 +4603,7 @@ var PST_STITCH_JUDGE = [
     if (!AI.panel) { toast('小嘎巴还没准备好，先在设置里启用 AI 小助手'); return; }
     if (AI.busy) { toast('小嘎巴正在忙，等它说完再缝'); return; }
     AI.stitch = { src: sel.map(function (p, i) { return { name: p.name, content: String(p.content || ''), role: p.role || 'system', hide: !!(hides && hides[i]), pos: (hints && hints[i]) || '' }; }), anchor: anchor, done: {} };
-    AI.depth = 0; AI.kbText = ''; AI.loop = 0; AI.more = false;
+    AI.depth = 0; AI.kbText = ''; AI.kbDone = false; AI.loop = 0; AI.more = false;
     AI.msgs.push({ role: 'sys', text: '🧵 缝合任务：把 ' + sel.length + ' 条缝进主体预设（你是在「' + (anchor ? cleanName(anchor.p.name) || '（未命名）' : '最顶部') + '」上点的）。小嘎巴会按「缝合规则」来缝，缝进来的条目标 🔗，它为此改动或新增的条目标 AI。' });
     AI.panel.classList.add('on');
     aiSend('（缝合任务）请按【缝合规则】，把【待缝入条目】缝进主体预设。');
@@ -5083,7 +5109,7 @@ var PST_STITCH_JUDGE = [
   async function aiSend(auto) {
     if (AI.busy) return;
     var txt = auto || (AI.input && AI.input.value.trim()); if (!txt) return;
-    if (!auto) { AI.input.value = ''; AI.kbText = ''; AI.depth = 0; AI.loop = 0; AI.calls = 0; }
+    if (!auto) { AI.input.value = ''; AI.kbText = ''; AI.depth = 0; AI.loop = 0; AI.calls = 0; AI.kbDone = false; }
     AI.calls = (AI.calls || 0) + 1;
     AI.more = false;
     if (AI.queue) { AI.queue = null; AI.msgs.push({ role: 'sys', text: '上一份操作单还没处理完，已取消剩余步骤。' }); }
@@ -5122,7 +5148,9 @@ var PST_STITCH_JUDGE = [
         if (pre.reads.length) notes.push((AI.stitch ? '📖 已读取（缝合中自动放行）：' : '📖 已读取（在你勾选的读取范围内，自动放行）：') + pre.reads.map(aiNm).join('、'));
         if (pre.rsReads && pre.rsReads.length) notes.push('📖 小嘎巴读取了全文：' + pre.rsReads.join('、'));
         if (pre.wbReads && pre.wbReads.length) notes.push('📖 已读取世界书条目（在你勾选的读取范围内，自动放行）：' + pre.wbReads.join('、'));
-        if (pre.kws.length) {
+        if (pre.kws.length && AI.kbDone) { notes.push('📚 知识库这一轮已经查过了，不再重复检索，直接按手头的资料来。'); }
+        else if (pre.kws.length) {
+          AI.kbDone = true;
           var recent = AI.msgs.filter(function (x) { return x.role === 'user' && !x.hidden; }).slice(-3).map(function (x) { return x.text; }).join('\n'), kbr = null;
           try { kbr = await kbGather(pre.kws.join('\n') + '\n' + recent); } catch (e) { kbr = null; }
           if (AI.forS !== sess) return;
@@ -5145,7 +5173,7 @@ var PST_STITCH_JUDGE = [
       AI.more = false;
       AI.msgs.push({ role: 'sys', text: ctrl.signal.aborted ? '已停止。' + (AI.loop > 0 ? '（自动继续也停了，想接着做就对它说「继续」）' : '') : '出错：' + (e && e.message || e) + (AI.loop > 0 ? '（自动继续已暂停，对它说「继续」可以接着做）' : '') });
     } finally { if (AI.forS === sess) { AI.busy = false; AI.ctrl = null; aiRender(); } }
-    if (again && AI.forS === sess) { AI.depth++; AI.msgs.push({ role: 'sys', text: '⏳ 资料读好了，小嘎巴接着干（第 ' + ((AI.calls || 1) + 1) + ' 次调用）…' }); aiSend(rulesRetry || '资料已读好，请继续。'); return; }
+    if (again && AI.forS === sess) { AI.depth++; AI.msgs.push({ role: 'sys', text: '⏳ 资料读好了，小嘎巴接着干（第 ' + ((AI.calls || 1) + 1) + ' 次调用）…' }); aiSend(rulesRetry || ('资料已读好，请继续。' + (AI.kbDone ? '知识库已经检索过了，不要再给 search_kb；规则读过的也不要再读。请直接给出这次要做的操作单（有 <ops> 标签），或者直接回答用户。' : ''))); return; }
     if (AI.forS === sess && !AI.queue) aiLoopNext();
   }
   function aiLoopMax() { var v = parseInt(pstSettings().aiLoopMax, 10); return v >= 0 ? Math.min(v, 50) : 10; }
@@ -5923,6 +5951,7 @@ async function pstCallAIOnce(messages, maxTokens, signal) {
       const out = await tries[i][1]();
       const text = typeof out === 'string' ? out : pstAiText(out);
       if (!String(text || '').trim()) throw new Error('模型没有返回内容（可能被拦截、超时，或思考用完了字数）');
+      if (/^\s*\[(API ?错误|API ?Error)\]/i.test(String(text))) throw new Error(String(text).replace(/^\s*\[[^\]]*\]\s*/, '').slice(0, 240));
       pstCallAI.last = tries[i][0];
       return text;
     } catch (e) {
