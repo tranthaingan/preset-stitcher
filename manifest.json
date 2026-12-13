@@ -1,12 +1,12 @@
 {
-  "display_name": "缝缝器",
+  "display_name": "预设缝缝器",
   "loading_order": 100,
   "requires": [],
   "optional": [],
   "js": "index.js",
   "css": "style.css",
   "author": "linda",
-  "version": "2.33.0",
+  "version": "2.34.0",
   "homePage": "https://github.com/tranthaingan/preset-stitcher",
   "auto_update": false
 }
