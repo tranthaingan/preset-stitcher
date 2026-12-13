@@ -3279,14 +3279,19 @@ var PST_STITCH_JUDGE = [
       if (singles.length) list.push({ mode: 'many', title: '独立开关', why: '这些各管各的，想开几个开几个。', ids: singles });
       list.forEach(function (g, gi) {
         var one = g.mode === 'one', box = h('div', { style: 'border:1px solid var(--bd);border-radius:10px;padding:8px' });
-        box.appendChild(h('div', { style: 'font-weight:700', text: (one ? '🔘 选一｜' : '☑️ 可全选｜') + g.title }));
+        box.appendChild(h('div', { style: 'font-weight:700', text: (g.mode === 'style' ? '📚 选 1～2 个｜' : one ? '🔘 选一｜' : '☑️ 可全选｜') + g.title }));
         box.appendChild(h('div', { style: 'font-size:12px;opacity:.75', text: g.why || '' }));
         var rows = [];
         (g.ids || []).forEach(function (n) {
           var it = items[n - 1]; if (!it) return;
-          var el = h('input', { type: 'checkbox', onchange: function () { if (one && el.checked) rows.forEach(function (r) { if (r[0] !== el) r[0].checked = false; }); } });
+          var el = h('input', { type: 'checkbox', onchange: function () { if (g.mode === 'style' && el.checked && rows.filter(function (r) { return r[0].checked; }).length > 2) { el.checked = false; toast('文风最多开 2 个，先取消一个'); } if (one && el.checked) rows.forEach(function (r) { if (r[0] !== el) r[0].checked = false; }); } });
           el.checked = isOn(it); rows.push([el, it]);
           box.appendChild(h('label', { style: 'display:flex;gap:8px;align-items:center;padding:4px 0' }, [el, h('span', { text: nm(it) })]));
+        });
+        if (g.mode === 'style') (g.pairs || []).forEach(function (pr) {
+          var want = (pr.ids || []).map(function (n) { return items[n - 1]; }).filter(function (x) { return rows.some(function (r) { return r[1] === x; }); });
+          if (want.length !== 2) return;
+          box.appendChild(h('button', { class: 'pst-gb', style: 'display:block;width:100%;height:auto;padding:8px;margin-top:6px;text-align:left;white-space:normal', text: '推荐搭配：' + want.map(nm).join(' ＋ ') + (pr.why ? '（' + pr.why + '）' : ''), onclick: function () { rows.forEach(function (r) { r[0].checked = want.indexOf(r[1]) >= 0; }); } }));
         });
         picks = picks.concat(rows); m.body.appendChild(box);
       });
@@ -3319,7 +3324,8 @@ var PST_STITCH_JUDGE = [
         '只有下面三种情况才是只选一个（one）：1. 指令直接相反（要求转述与禁止转述、抢话与不抢话）；2. 同一设置给了不同的值（人称视角、字数、推进速度档位等）；3. 功能重复的多个版本（两条都是 user 输入，或两条都是 user 人设）。',
         '判为 one 时，why 必须点名是哪两条、各自要求了什么、为什么不能同时执行；说不出来就归为 many。one 组里任意两条都必须互相冲突；只要有两条能同时执行，就说明混了不同维度，要拆开。不同维度的个别条目之间确实冲突时（要正文里写明），写进 notes，不要因此合成一组。文风类要看正文能否融合，能融合就是 many。拿不准时归为 many，并在 why 里写明「不确定」。',
         '要通读全部条目，关闭和未使用的同样是候选项；需要玩家做选择的部分（包括单个可选开关）都要列出。必开的基础条目、只起标题或分隔作用的条目（即使里面有少量文字）不要列进任何 ids。groups 按条目在预设里从上到下的顺序排列，组内 ids 也按顺序。',
-        '只输出 JSON：{"groups":[{"title":"","mode":"one 或 many","why":"","ids":[序号]}],"notes":"搭配注意事项"}'].join('\n');
+        '文风（写作风格）条目是例外：不按上面的规则归 one 或 many。把所有文风条目放进同一个 mode 为 style 的组（玩家只选 1～2 个）。在 pairs 里推荐最多 4 组两两搭配：正文要求互不抵触、叠加后风格不混乱，并贴合现在开着的基调条目。没有合适的就留空。',
+        '只输出 JSON：{"groups":[{"title":"","mode":"one 或 many 或 style","why":"","ids":[序号],"pairs":[{"ids":[序号,序号],"why":"十几个字"}]}],"notes":"搭配注意事项"}'].join('\n');
       var mine = ctrl = new AbortController();
       try {
         var raw = await aiAbortable(pstCallAI([{ role: 'system', content: sys }, { role: 'user', content: list }], aiMaxTok(), mine.signal), mine.signal);
