@@ -3095,7 +3095,9 @@ function pstStart() {
   var AI_SYS_NOTALK = '【别只说不做】用户让你做事时，要做的操作必须在同一条回复里用 <ops> 给出来；不要只说「我会…」「我先…」就结束，那样程序会当成你说完了、什么都不会发生。需要先读资料，就用读取操作，读完会自动接着让你回答。';
   var AI_SYS_LOOP = '【连续干活】你可以像代理一样分多轮把一个大任务做完，不用等用户说「继续」。如果这一轮做完后任务还有没做完的部分（比如操作单太长、先给了前一批，或者还要接着写正则、改世界书相关条目等），就在回复的最末尾单独写一行 <next/>：缝缝器执行完这一轮的操作后，会自动叫你接着做下一轮。任务全部做完、需要问用户问题、或者在等用户做决定时，不要写 <next/>。每一轮都要有实际进展，不要空转。说了「我先去读 / 我接着改 / 再给你重写」这类话，就必须在同一条回复里把操作单（<ops>）给出来，或者在末尾写 <next/>，不能只说不做就结束这一轮。';
   var AI_SYS_COPY = [
-    '【改写条目 = 新建副本】rewrite 不会覆盖原条目：缝缝器会在原条目正下方新建一个加编号的副本，把新内容写进副本，副本默认关闭、带 AI 标记，原条目保持不动，用户测试后自己决定启用哪个。所以 rewrite 时写出副本的完整内容即可。你自己建的副本（目录里标「AI副本」的）再改写会直接改副本本身。写预设模式下，内容为空的条目和这一批里刚新增的条目，改写会直接改它本身。'
+    '【改写条目 = 直接改原条目】rewrite 直接改写原条目，不建副本、不改条目名、不加编号；用户可以点条目上的「↶ 原版」切回改动前。正则和脚本仍按副本规则。',
+    '【正文里的小标题】新写或改写正文时，只沿用附近条目正文的标题符号写法（如 #、##、###、【】、[]、成对 XML 标签、或没有标题），标题里的文字必须是本条目自己的主题，绝不能照抄别的条目的标题文字。',
+    '【NSFW 变量】只有成人内容（NSFW）条目必须写成 {{setvar::变量名::内容}}，同时用 var_line（{"op":"var_line","id":条目编号,"lines":["…"],"why":""}）在顶部清空条目登记 {{setvar::变量名::}}、在靠后的获取条目登记 {{getvar::变量名}}（没有这两个条目就新建）。其他条目不要主动加变量。'
   ].join('\n');
   var AI_SYS_WB = [
     '【世界书（只读）】目录后面附有当前角色这次聊天启用的世界书条目，编号以 W 开头（W1、W2…），和预设条目的 # 编号是两回事：# 是预设，W 是世界书，回答时要说清楚是哪边的。',
@@ -3227,6 +3229,7 @@ var PST_STITCH_JUDGE = [
     { ico: '🗂', name: '进行分组', sub: '按功能把条目归类', text: '请帮我给当前预设的条目做分组：先根据目录按功能归类，先用几行告诉我分组方案（分组名 + 各包含哪些条目），再用分组操作建好分组并把条目归进去。只分组，不改任何条目内容。' },
     { ico: '🧱', name: '搭预设框架', sub: '勾选类型再搭空标题', pick: aiFramePick },
     { ico: '🔣', name: '检查变量', sub: '变量 / 宏', pick: aiVarPick },
+    { ico: '🧩', name: '变量推荐添加', sub: '挑出适合加变量的条目', text: '请读已启用条目的正文，判断哪些条目适合加变量。依据：NSFW（成人内容）条目必须加；其他条目只有在确实需要集中输出或按条件输出时才推荐；已经带变量的、只起标题作用的、酒馆资料位不加。没有适合的就直接说没有，不要给操作单。有的话，先用几句话列出条目和理由，再给一份操作单：① rewrite 把该条目正文原样包成 {{setvar::变量名::原正文}}，原文一个字不改；② 用 var_line 在预设最顶部的清空变量条目里补 {{setvar::变量名::}}（没有就用 add 在最顶部新建「set-清空变量」，内容为 {{trim}} 加各行空值）；③ 用 var_line 在靠后的获取条目里补 {{getvar::变量名}}（NSFW 的放进 NSFW 区的获取条目，没有就在尾部新建）。顺序跟条目在预设里的先后一致，已有的不重复加。var_line 的写法：{"op":"var_line","id":清空或获取条目的编号,"lines":["{{getvar::变量名}}"],"after_var":"排在它前面的变量名","why":""}' },
     { ico: '🎛', name: '条目单多选方案', sub: '哪些单选、哪些可多开', editOnly: true, pick: aiSwitchPick },
     { ico: '⚔️', name: '检查条目冲突', sub: '只看已启用的条目', text: '请帮我检查条目之间的提示词冲突，只检查、先不要改。只看已启用的条目，先读写提示词规则，再在读取范围内读取这些条目的正文，逐项核对：1）数值要求矛盾（字数、段落数、句长、人称、视角、时态）；2）同一件事两种相反的要求；3）输出格式或字段清单有两套；4）多条都自称最高优先级；5）同义不同词的术语混用；6）重复表达同一规则。最后给我一份清单：冲突点、涉及哪几个条目、建议保留哪条。我确认后你再动手。' },
     { ico: '🏷', name: '标签检查', sub: 'XML 闭合 / 位置错乱', pick: aiTagPick },
@@ -3438,7 +3441,7 @@ var PST_STITCH_JUDGE = [
   }
   function aiQuickDialog() {
     var m = aiModal('⚡ 快捷任务');
-    m.body.appendChild(h('div', { class: 'pst-pn', style: 'padding:0', text: '点一个，小嘎巴就会按这个任务开始干活。需要改动的地方，它会先给你一份操作单，你确认了才会执行；改写条目是在旁边新建副本，不会动原条目。' }));
+    m.body.appendChild(h('div', { class: 'pst-pn', style: 'padding:0', text: '点一个，小嘎巴就会按这个任务开始干活。需要改动的地方，它会先给你一份操作单，你确认了才会执行；改写条目直接改原条目，保存前可点「↶ 原版」切回。' }));
     var g = h('div', { style: 'display:grid;grid-template-columns:1fr 1fr;gap:8px' });
     AI_QUICK.forEach(function (t) {
       if (t.editOnly && !(S && S.mode === 'edit')) return;
@@ -3513,10 +3516,7 @@ var PST_STITCH_JUDGE = [
       ex.push('「' + (cleanName(p.x.p.name) || '（未命名）') + '」\n开头：' + lines.slice(0, 2).join('\n').slice(0, 120) + (tail ? '\n结尾：' + tail : ''));
     });
     var names = pool.slice(0, 8).map(function (p) { return '「' + (cleanName(p.x.p.name) || '（未命名）') + '」'; }).join('');
-    return '【格式参考】先看这个预设里其他条目是怎么写标题和包裹的，新内容的标题、包裹方式要和它们保持一致，不要自创（只参考写法格式，不要抄它们的内容）。附近 ' + near.length + ' 条有正文的条目统计：' + stat + '。' +
-      (withHead ? '其中有标题的 ' + withHead + ' 条里，标题文字直接含该条条目名的有 ' + withName + ' 条。' : '') +
-      '附近条目的命名习惯（前缀、括号、编号等）：' + names + '。离这一条最近的几条（原样给你看，留意它们的标题文字和条目名的关系）：\n' + ex.join('\n---\n') +
-      '\n【格式要求】如果它们大多用同一种写法（例如都用 <名称>…</名称> 包裹，或都以某种标题开头），新内容就照这种写法来，标题文字也沿用它们取名的习惯（例如标题文字里带不带条目名、用中文还是英文、有没有 Phase / Step 之类的前缀）；各条写法不一的，就跟最近的那几条；如果它们大多没有标题或包裹，就不要加。这里说的标题和包裹属于条目正文的一部分，要写进正文里；规则里说的「不要另加标题」，指的是在正文之外再单独起一个标题。当前内容里本来就有标题或包裹的，保持原样，除非用户要求改。';
+    return '【格式参考】附近 ' + near.length + ' 条有正文的条目，正文里的标题写法统计：' + stat + '。只沿用最常见的标题符号或包裹方式（#、##、###、【】、[]、成对 XML 标签等）；它们大多没有标题就不加。标题里的文字一律用本条目名「' + (cleanName(it.p.name) || '本条主题') + '」，不要出现别的条目的标题文字、前缀或结构。';
   }
   function aiFillMsg(it, want) {
     var idx = S.used.indexOf(it), p = it.p, has = !!String(p.content || '').trim();
@@ -3799,6 +3799,25 @@ var PST_STITCH_JUDGE = [
   }
 
   /* ---------- ✨ AI帮填：1 按标题写 / 2 结合标题和内容写（结果整个覆盖输入框，可撤销）；3 根据要求写 → aiFillDialog ---------- */
+  var NSFW_RE = /nsfw|成人|涩|性爱|爱爱|肉欲|情欲|露骨|色气|dirty/i;
+  function aiVarWrap(it) {
+    var g = gOf(it), c = String(it.p.content || '');
+    if (S.used.indexOf(it) < 0 || /\{\{(set|add)var::/i.test(c)) return false;
+    if (!NSFW_RE.test((it.p.name || '') + ' ' + (g ? S.groups[g].name : '') + ' ' + c)) return false;
+    var v = cleanName(it.p.name).replace(/[^\u4e00-\u9fa5A-Za-z0-9]+/g, '') || 'nsfw';
+    function has(x, re) { return x !== it && String(x.p.content || '').match(re); }
+    var setE = S.used.filter(function (x) { return has(x, /\{\{setvar::[^:}]+::\s*\}\}/i); })[0];
+    var after = S.used.slice(S.used.indexOf(it) + 1).filter(function (x) { return has(x, /\{\{getvar::/i); });
+    var getE = after.filter(function (x) { return NSFW_RE.test(x.p.name + x.p.content); })[0] || after[after.length - 1];
+    function make(name, pos) { var x = { p: newPrompt(name, '', 'system'), en: true, seq: S.seq++, meta: null, g: null, ai: 'gnew' }; S.used.splice(pos, 0, x); return x; }
+    it.p.content = '{{setvar::' + v + '::' + c + '}}';
+    if (!setE) setE = make('set-清空变量', 0);
+    if (!getE) getE = make('get变量获取', S.used.length);
+    [[setE, '{{setvar::' + v + '::}}'], [getE, '{{getvar::' + v + '}}']].forEach(function (p) {
+      var t = String(p[0].p.content || ''); if (t.indexOf(p[1]) < 0) p[0].p.content = t + (t ? '\n' : '') + p[1];
+    });
+    return true;
+  }
   async function aiQuickFill(it, ta, btn, mode) {
     if (!aiReady()) return;
     var rest = (ta.isConnected ? ta.value : String(it.p.content || '')).trim();
@@ -3821,8 +3840,10 @@ var PST_STITCH_JUDGE = [
       if (S.used.indexOf(it) < 0 && S.unused.indexOf(it) < 0) { toast('这一条已经不在列表里了'); return; }
       endEditSession(); pushUndo(); it.p.content = out;
       var gotTitle = !!(sp.title && !cleanName(it.p.name)); if (gotTitle) it.p.name = sp.title;
+      var wrapped = aiVarWrap(it);
       markDirty();
-      if (ta.isConnected && !gotTitle) ta.value = out; else render();
+      if (wrapped) { render(); toast('这是 NSFW 条目，已套上 setvar，并登记了清空和 get'); }
+      else if (ta.isConnected && !gotTitle) ta.value = out; else render();
       toast('AI 已写好，覆盖了原内容（顶部 ↶ 可撤销）' + (AI.styleNote ? '｜已参考：' + AI.styleNote : ''));
     } catch (e) {
       if (ctrl.signal.aborted) { toast('已取消'); return; }
@@ -4593,11 +4614,7 @@ var PST_STITCH_JUDGE = [
   /* 小嘎巴建的副本：原名后面加数字编号（1、2、3…，跟已有的不重名） */
   function aiNumName(base, names) { var n = 1; while (names.indexOf(base + n) >= 0) n++; return base + n; }
   /* 非写预设模式：改写条目要新建副本（小嘎巴自己建的副本除外） */
-  function aiCopyMode(it) {
-    if (!S || it.ai === 'gcopy' || AI.stitch) return false;
-    if (S.mode === 'write' && (!String(it.p.content || '').trim() || (AI.batchNew && AI.batchNew[it.p.identifier]))) return false;
-    return true;
-  }
+  function aiCopyMode(it) { return false; }   /* 条目直接改，靠「↶ 原版」切换；正则和脚本仍建副本 */
   function aiRsCopyMode(o) { return !!S && !(o && o.id && AI.rsMark && AI.rsMark[o.id] === 'copy'); }
   /* 告诉用户改动在哪：分组 + 上下相邻条目 */
   function aiLocOf(it) {
@@ -5703,8 +5720,8 @@ var PST_STITCH_JUDGE = [
   function aiGreet() {
     var wr = S && S.mode === 'write';
     AI.msgs.unshift({ role: 'sys', text: wr
-      ? '哼，小嘎巴来了。别误会，不是特意来帮你的。\n\n【我能干什么】（写预设界面，权限最高）\n• 写：你说要什么条目，我就写；也能从头生成一整套完整预设\n• 改：改写已有内容时在原条目正下方新建加编号的副本来改（默认关闭、带 AI 标记，原条目不动）；也能重命名、改身份（system/user/assistant）、开关条目\n• 排：合理排序、移动条目\n• 增删：新增条目、删除你点名的条目\n• 正则和脚本：自动新建、取名字、填好内容；改的时候参考原版，在原版正下方新建加编号的副本（默认关闭、带 AI 标记），原版不动；也能删\n• 答疑：预设怎么写、变量怎么用，都可以问（会参考你选的世界书知识库）\n\n【规矩】\n• 所有条目内容我都看得到，被你 🚫 屏蔽的只能看标题\n• 设置界面、🚫 屏蔽按钮我碰不了\n• ' + (aiAuto() ? '你说了要干嘛，我先列清单，你点一次同意我就一口气做完（可在 AI 设置里改成逐步确认）' : '你说了要干嘛，我先列清单，每一步都要你点确认才做（可在 AI 设置里改成确认一次整批做）') + '\n• 改错了：顶部 ↶ 一步步撤，对话里还有「撤销这一批」\n\n……说吧，想让我干嘛？'
-      : '哼，小嘎巴来了。别误会，不是特意来帮你的。\n\n【我能干什么】\n• 读：预设条目默认全部授权我读，我需要看正文时才会去读，不会每次都全读；不想让我看的，去「📎 读取范围」取消勾选。世界书默认只看目录，要看正文我会先申请，你同意才行\n• 改：改写条目内容（在原条目正下方新建加编号的副本来改，副本默认关闭、带 AI 标记，原条目不动）、重命名、移动位置、开关、改身份、复制条目、改注入设置（位置 / 深度 / 顺序 / 触发）\n• 荐：告诉你缝进来的条目放哪里合适，说清理由\n• 增删：新增、删除条目（删除要你明确说）\n• 答疑：预设写法、变量怎么用（会参考你选的世界书知识库）\n• 正则和脚本：能看、能新建；改内容时在原版正下方新建加编号的副本（默认关闭、带 AI 标记），原版不动；也能直接开关、删除（要你明确说）、管理脚本文件夹\n• 想让我写整套预设？去「✍️ 写预设」界面\n\n【规矩】\n• ' + (aiAuto() ? '动手前我先把要做的事列出来，弹窗让你确认一次；你同意后整批执行，中间不再问' : '动手前我先把要做的事列出来，每一步都要你点确认才执行（可在 AI 设置里改成确认一次整批做）') + '\n• 改错了顶部 ↶ 能撤销\n\n……才不是怕你怪我，问吧。' });
+      ? '哼，小嘎巴来了。别误会，不是特意来帮你的。\n\n【我能干什么】（写预设界面，权限最高）\n• 写：你说要什么条目，我就写；也能从头生成一整套完整预设\n• 改：改写条目直接改原条目（保存前可点「↶ 原版」切回）；也能重命名、改身份（system/user/assistant）、开关条目\n• 排：合理排序、移动条目\n• 增删：新增条目、删除你点名的条目\n• 正则和脚本：自动新建、取名字、填好内容；改的时候参考原版，在原版正下方新建加编号的副本（默认关闭、带 AI 标记），原版不动；也能删\n• 答疑：预设怎么写、变量怎么用，都可以问（会参考你选的世界书知识库）\n\n【规矩】\n• 所有条目内容我都看得到，被你 🚫 屏蔽的只能看标题\n• 设置界面、🚫 屏蔽按钮我碰不了\n• ' + (aiAuto() ? '你说了要干嘛，我先列清单，你点一次同意我就一口气做完（可在 AI 设置里改成逐步确认）' : '你说了要干嘛，我先列清单，每一步都要你点确认才做（可在 AI 设置里改成确认一次整批做）') + '\n• 改错了：顶部 ↶ 一步步撤，对话里还有「撤销这一批」\n\n……说吧，想让我干嘛？'
+      : '哼，小嘎巴来了。别误会，不是特意来帮你的。\n\n【我能干什么】\n• 读：预设条目默认全部授权我读，我需要看正文时才会去读，不会每次都全读；不想让我看的，去「📎 读取范围」取消勾选。世界书默认只看目录，要看正文我会先申请，你同意才行\n• 改：改写条目内容（直接改原条目，保存前可点「↶ 原版」切回）、重命名、移动位置、开关、改身份、复制条目、改注入设置（位置 / 深度 / 顺序 / 触发）\n• 荐：告诉你缝进来的条目放哪里合适，说清理由\n• 增删：新增、删除条目（删除要你明确说）\n• 答疑：预设写法、变量怎么用（会参考你选的世界书知识库）\n• 正则和脚本：能看、能新建；改内容时在原版正下方新建加编号的副本（默认关闭、带 AI 标记），原版不动；也能直接开关、删除（要你明确说）、管理脚本文件夹\n• 想让我写整套预设？去「✍️ 写预设」界面\n\n【规矩】\n• ' + (aiAuto() ? '动手前我先把要做的事列出来，弹窗让你确认一次；你同意后整批执行，中间不再问' : '动手前我先把要做的事列出来，每一步都要你点确认才执行（可在 AI 设置里改成确认一次整批做）') + '\n• 改错了顶部 ↶ 能撤销\n\n……才不是怕你怪我，问吧。' });
   }
   function aiReset() {
     if (AI.ctrl) { try { AI.ctrl.abort(); } catch (e) {} }
