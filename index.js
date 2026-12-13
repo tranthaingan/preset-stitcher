@@ -3418,6 +3418,34 @@ var PST_STITCH_JUDGE = [
     }
     aiBtns(m.row, [{ text: '关闭', fn: function () { m.d.remove(); } }, { text: '填充', fn: function () { go('填充'); } }, { text: '润色', primary: true, fn: function () { go('润色'); } }]);
   }
+  /* 思维链标签包裹检查：程序按条目顺序数标签，再把结果交给小嘎巴 */
+  function aiThinkScan() {
+    var re = /<(\/?)\s*([A-Za-z_一-龥][\w一-龥-]*)[^<>]*?(\/?)>/g, TK = /think|thought|reason|cot|思维|思考|思路/i;
+    var open = {}, out = [], seen = 0, mid = {};
+    function nm(i) { return '#' + (i + 1) + '「' + (cleanName(S.used[i].p.name) || '未命名') + '」'; }
+    S.used.forEach(function (it, i) {
+      if (it.p.marker || isShield(it) || !aiCanRead(it)) return;
+      var t = vtText(it), m, tags = [];
+      re.lastIndex = 0;
+      while ((m = re.exec(t))) { if (m[3] === '/' || !TK.test(m[2])) continue; tags.push({ close: m[1] === '/', name: m[2].toLowerCase() }); }
+      /* 开着的标签里，这条是中间条目 */
+      Object.keys(open).forEach(function (k) { if (!tags.length) (mid[k] = mid[k] || []).push(i); });
+      tags.forEach(function (g) {
+        seen++;
+        if (!g.close) {
+          if (open[g.name] !== undefined) out.push('⚠ ' + nm(open[g.name]) + ' 的 <' + g.name + '> 还没关闭，' + nm(i) + ' 又开了一个 <' + g.name + '>（重复打开）');
+          open[g.name] = i; mid[g.name] = [];
+        } else if (open[g.name] === undefined) out.push('⚠ ' + nm(i) + ' 里的 </' + g.name + '> 前面没有对应的 <' + g.name + '>（多出来的结束标签，或开始标签在它后面）');
+        else {
+          var o = open[g.name], list = mid[g.name] || [];
+          out.push('✔ <' + g.name + '> 开始在 ' + nm(o) + '，结束在 ' + nm(i) + (o === i ? '（同一条内）' : '，中间包着 ' + list.length + ' 条：' + (list.length ? list.map(nm).join('、') : '无')));
+          delete open[g.name]; delete mid[g.name];
+        }
+      });
+    });
+    Object.keys(open).forEach(function (k) { out.push('⚠ ' + nm(open[k]) + ' 的 <' + k + '> 一直没有关闭（后面找不到 </' + k + '>）'); });
+    return seen ? out.join('\n') : '没有找到思维链相关的 XML 标签。';
+  }
   function aiTagPick() {
     var m = aiModal('🏷 标签检查（XML）'), boxes = [];
     ['思维链全部或部分露在正文里', '正文被塞进思维链，显示不完整', '小剧场 / 状态栏等组件没闭合，或插到了不对的位置', '自检标签 / 草稿因没包好而露在正文里'].forEach(function (t) {
@@ -3430,7 +3458,7 @@ var PST_STITCH_JUDGE = [
       var picked = boxes.filter(function (b) { return b[0].checked; }).map(function (b) { return '- ' + b[1]; }), o = other.value.trim();
       if (!picked.length && !o) { toast('至少选一项或填写其他情况'); return; }
       m.d.remove();
-      aiQuickRun({ ico: '🏷', name: '标签检查', text: '请帮我做 XML 标签检查（思维链标签、状态栏、小剧场等都算 XML 标签），只检查、先不要改。读取已启用条目的正文和相关正则、脚本，重点排查：\n' + picked.join('\n') + (o ? '\n- 其他情况 / 我粘贴的内容：' + o : '') + '\n核对：标签是否成对闭合且名字一致；包裹范围对不对；预设要求的输出顺序和放置位置（正文前 / 后）是否矛盾；正则是否匹配得上、会不会漏隐藏或误删正文。最后列出问题、涉及条目和修改建议。' });
+      aiQuickRun({ ico: '🏷', name: '标签检查', text: '请帮我做 XML 标签检查（思维链标签、状态栏、小剧场等都算 XML 标签），只检查、先不要改。\n【程序已按条目顺序扫描过思维链标签（这是数出来的结果，可信；你只需要判断包裹范围合不合理，比如中间有没有不该被包进思考里的条目、顺序有没有错）】\n' + aiThinkScan() + '\n读取已启用条目的正文和相关正则、脚本，重点排查：\n' + picked.join('\n') + (o ? '\n- 其他情况 / 我粘贴的内容：' + o : '') + '\n核对：标签是否成对闭合且名字一致；包裹范围对不对；预设要求的输出顺序和放置位置（正文前 / 后）是否矛盾；正则是否匹配得上、会不会漏隐藏或误删正文。最后列出问题、涉及条目和修改建议。' });
     } }]);
   }
   function aiQuickRun(t) {
