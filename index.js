@@ -978,10 +978,6 @@ function pstStart() {
     var root = ROOT;
     root.querySelectorAll('.pst-tkc').forEach(function (b) { b.textContent = '🔢 ' + tkFmt(sum); b.classList.toggle('on', TK.on); b.title = '预设自己的已启用条目总词符（不含世界书、人设、对话示例、历史等系统条目；宏按原文数，实际发送时展开后会略有出入）。点一下显示/隐藏每条的词符数'; });
     root.querySelectorAll('.pst-tkb').forEach(function (b) { var x = S.used.filter(function (it) { return it.p.identifier === b.getAttribute('data-tk'); })[0]; var sh = !(x && !tkOn(x)); b.style.display = sh ? '' : 'none'; b.parentNode.classList.toggle('tk', sh); b.textContent = x ? tkShow(x) : '…'; b.title = x && x.__tkDash ? '这条的变量被后面的 getvar 抓取了，词符数算在抓取它的那一条上' : ''; });
-    root.querySelectorAll('.pst-gh[data-g] .gc').forEach(function (e) {
-      var g = e.parentNode.getAttribute('data-g'), base = e.getAttribute('data-base') || e.textContent; e.setAttribute('data-base', base);
-      e.textContent = TK.on && g ? base + ' · ' + tkFmt(gsum[g] || 0) : base;
-    });
   }
   function tkChip() {
     var b = h('button', { class: 'pst-gb pst-tkc' + (TK.on ? ' on' : ''), style: 'height:34px;padding:0 10px;font-size:13px;flex:none', text: '🔢 …', onclick: function () { TK.on = !TK.on; if (S) render(); } });
