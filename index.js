@@ -345,6 +345,8 @@ function pstStart() {
   '.pst-hd svg{width:11px;height:16px}' +
   '.pst-hd.nd{opacity:.25;cursor:default}' +
   '.pst-nw{position:relative;flex:1;min-width:0}' +
+  '.pst-tkb{position:absolute;right:36px;top:50%;transform:translateY(-50%);font-size:11px;color:var(--dim);pointer-events:none;font-variant-numeric:tabular-nums}.pst-nw.tk .pst-nm{padding-right:80px}' +
+  '.pst-tkc.on{background:var(--ac) !important;border-color:var(--ac) !important;color:#fff !important}' +
   '#pst-root .pst-nm{width:100%;height:32px;padding:0 32px 0 8px;border-radius:9px;background:var(--bg);border:1px solid var(--bd);font-weight:600;font-size:14px}' +
   '.pst-nm.lk{display:flex;align-items:center;color:var(--dim);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding-right:8px}' +
   '#pst-root .pst-v{position:absolute;right:1px;top:1px;width:30px;height:30px;border-radius:8px;color:var(--tx)}' +
@@ -881,21 +883,57 @@ function pstStart() {
       view.appendChild(h('div', { class: 'pst-tabs' }, [
         h('button', { class: 'pst-tab' + (edit ? ' on' : ''), text: '当前启用预设', onclick: function () { if (S.mode === 'write') leaveWrite(); } }),
         h('button', { class: 'pst-tab' + (write ? ' on' : ''), text: '写新预设', onclick: function () { if (S.mode === 'edit') enterWrite(); } })]));
-      if (edit) view.appendChild(h('div', { class: 'pst-pn', style: 'padding:6px 14px 2px', text: '✏️ 正在编辑当前预设，点「保存」同步到酒馆。' }));
+      if (edit) view.appendChild(h('div', { style: 'display:flex;align-items:center;gap:8px;padding:6px 10px 2px 14px' }, [h('div', { class: 'pst-pn', style: 'padding:0;flex:1;min-width:0', text: '✏️ 正在编辑当前预设，点「保存」同步到酒馆。' }), tkChip()]));
     }
     else if (write) view.appendChild(h('div', { style: 'display:flex;align-items:center;gap:8px;padding:6px 10px 6px 14px;border-bottom:1px solid var(--bd)' }, [
       h('div', { class: 'pst-pn', style: 'padding:0;flex:1;min-width:0;font-size:13px', text: '✍️ 写预设：最下面可以写正则和脚本。向左滑或点 ← 回缝合界面；点标题改名。' }),
-      h('button', { class: 'pst-gb', style: 'height:34px;padding:0 10px;font-size:13px;flex:none;color:#ff6b6b', text: '🗑 清空预设', onclick: wClear })]));
+      tkChip()]));
     if (write && wHomeEdit()) view.appendChild(h('div', { style: 'display:flex;align-items:center;gap:8px;padding:0 10px 6px 14px;border-bottom:1px solid var(--bd)' }, [
       h('div', { class: 'pst-pn', style: 'padding:0;flex:1;min-width:0;font-size:13px', text: '✍️ 最下面可以写正则和脚本；点标题改名。' }),
-      h('button', { class: 'pst-gb', style: 'height:34px;padding:0 10px;font-size:13px;flex:none;color:#ff6b6b', text: '🗑 清空预设', onclick: wClear })]));
+      tkChip()]));
     if (!edit && !write) view.appendChild(h('div', { style: 'display:flex;align-items:center;gap:8px;padding:6px 10px 6px 14px;border-bottom:1px solid var(--bd)' }, [
       h('div', { class: 'pst-pn', style: 'padding:0;flex:1;min-width:0;font-size:13px', text: '点击🧵按钮进行预设或者世界书去缝，正则脚本缝合在最底部。' })]));
     view.appendChild(UI.list);
     if (write) bindSwipe(UI.list);
     setView(view); render();
   }
-  function markDirty() { S.dirty = true; }
+  function markDirty() { S.dirty = true; tkSoon(); }
+  /* ---- 词符数：用酒馆自带的计数；总数只算预设自己的条目（不含世界书/人设/示例/历史等系统条目），只算已启用的 ---- */
+  var TK = { on: false, cache: {}, timer: null, est: false };
+  function tkFmt(n) { return n == null ? '…' : (TK.est ? '≈' : '') + n.toLocaleString('en-US'); }
+  async function tkCount(text) {
+    if (!text) return 0;
+    if (TK.cache[text] != null) return TK.cache[text];
+    var c = stCtx(), n;
+    try { n = c && c.getTokenCountAsync ? await c.getTokenCountAsync(text) : null; } catch (e) { n = null; }
+    if (typeof n !== 'number' || !isFinite(n)) { n = Math.ceil(text.length / 1.6); TK.est = true; }
+    if (Object.keys(TK.cache).length > 3000) TK.cache = {};
+    TK.cache[text] = n; return n;
+  }
+  function tkOn(it) { return S.mode === 'edit' ? effectiveEnabled(it) : !!it.en; }
+  function tkSoon() { clearTimeout(TK.timer); TK.timer = setTimeout(tkPaint, 500); }
+  async function tkPaint() {
+    if (!S || !S.used) return;
+    var sess = S, sum = 0, gsum = {}, list = S.used.filter(function (it) { return !it.p.marker; });
+    for (var i = 0; i < list.length; i++) {
+      var it = list[i], n = await tkCount(String(it.p.content || ''));
+      if (S !== sess) return;
+      it.__tk = n;
+      if (tkOn(it)) sum += n;
+      var g = gOf(it); if (g && it.en) gsum[g] = (gsum[g] || 0) + n;
+    }
+    var root = ROOT;
+    root.querySelectorAll('.pst-tkc').forEach(function (b) { b.textContent = '🔢 ' + tkFmt(sum); b.classList.toggle('on', TK.on); b.title = '预设自己的已启用条目总词符（不含世界书、人设、对话示例、历史等系统条目；宏按原文数，实际发送时展开后会略有出入）。点一下显示/隐藏每条的词符数'; });
+    root.querySelectorAll('.pst-tkb').forEach(function (b) { var x = S.used.filter(function (it) { return it.p.identifier === b.getAttribute('data-tk'); })[0]; b.textContent = x && x.__tk != null ? tkFmt(x.__tk) : '…'; });
+    root.querySelectorAll('.pst-gh[data-g] .gc').forEach(function (e) {
+      var g = e.parentNode.getAttribute('data-g'), base = e.getAttribute('data-base') || e.textContent; e.setAttribute('data-base', base);
+      e.textContent = TK.on && g ? base + ' · ' + tkFmt(gsum[g] || 0) : base;
+    });
+  }
+  function tkChip() {
+    var b = h('button', { class: 'pst-gb pst-tkc' + (TK.on ? ' on' : ''), style: 'height:34px;padding:0 10px;font-size:13px;flex:none', text: '🔢 …', onclick: function () { TK.on = !TK.on; if (S) render(); } });
+    tkSoon(); return b;
+  }
   /* ---------- 撤销 / 恢复（像 Word 一样一步一步来） ----------
      每做一个动作（删、移、增、复制、开关、改分组……）之前存一份“动作前”的完整快照；
      撤销 = 回到上一份快照（当前状态放进“恢复”栈），恢复 = 再走回去。
@@ -996,6 +1034,7 @@ function pstStart() {
       h('div', { text: '共 ' + S.used.length + ' 条' + (S.unused.length ? '，另有 ' + S.unused.length + ' 条未使用' : '') })]);
     if (S.mode === 'edit') foot.appendChild(h('div', { class: 'pst-rp' }, [h('span', { text: '角色栏在内容框' }), UI.rp]));
     list.appendChild(foot);
+    tkSoon();
     list.scrollTop = keep; if (S.filter) applyFilter(); if (S.mode === 'edit') { alignEditorGroupSwitches(); if (P.requestAnimationFrame) P.requestAnimationFrame(alignEditorGroupSwitches); setTimeout(alignEditorGroupSwitches, 80); }
   }
 
@@ -1014,6 +1053,7 @@ function pstStart() {
       else if (it.ai) nw.appendChild(h('span', { class: 'pst-aitag', title: it.ai === 'gcopy' ? '小嘎巴改写的副本（原条目在它正上方，没被改动；副本默认关闭）' : (it.ai === 'gmod' ? '小嘎巴动过这条（改写 / 重命名 / 改身份 / 开关 / 移动）' : (it.ai === 'gnew' ? '小嘎巴新建的条目' : (it.ai === 'edit' ? 'AI 改过这条（加了变量）' : 'AI 缝合时新建的条目'))), text: 'AI' }));
       var shOn = !((S.mode === 'write' || S.mode === 'edit') && shUI()[S.mode]) && isShield(it);
       if (shOn) nw.appendChild(h('span', { class: 'pst-aitag pst-shtag', style: it.ai ? '' : 'left:8px', title: '内容已屏蔽：AI 只能看到这条的标题（可在「⋯」里取消）', text: '🚫' }));
+      if (TK.on && !unused) { nw.classList.add('tk'); nw.appendChild(h('span', { class: 'pst-tkb', 'data-tk': p.identifier, text: it.__tk != null ? tkFmt(it.__tk) : '…' })); }
       var vr = it.ai && AI.ver && AI.ver[p.identifier];
       if (vr) nw.appendChild(h('button', { class: 'pst-vbtn', style: shOn ? 'left:52px' : '', title: vr.cur === 'b' ? '点一下恢复成改动前的样子（再点一下回到改动后）' : '点一下回到改动后的样子（再点一下又恢复成改动前）', text: vr.cur === 'b' ? (vr.a.isNew ? '↶ 关掉' : '↶ 原版') : (vr.a.isNew ? '↷ 打开' : '↷ 改后'), onclick: function (e) { e.stopPropagation(); aiVerFlip(it); } }));
       nw.appendChild(h('button', { class: 'pst-v', html: SVG.chev, onclick: function () {
