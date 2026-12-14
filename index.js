@@ -899,7 +899,7 @@ function pstStart() {
   }
   function markDirty() { S.dirty = true; tkSoon(); }
   /* ---- 词符数：用酒馆自带的计数；总数只算预设自己的条目（不含世界书/人设/示例/历史等系统条目），只算已启用的 ---- */
-  var TK = { on: false, cache: {}, timer: null, est: false };
+  var TK = { on: true, cache: {}, timer: null, est: false };
   function tkFmt(n) { return n == null ? '…' : (TK.est ? '≈' : '') + n.toLocaleString('en-US'); }
   async function tkCount(text) {
     if (!text) return 0;
