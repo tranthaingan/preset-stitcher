@@ -912,19 +912,72 @@ function pstStart() {
   }
   function tkOn(it) { return S.mode === 'edit' ? effectiveEnabled(it) : !!it.en; }
   function tkSoon() { clearTimeout(TK.timer); TK.timer = setTimeout(tkPaint, 500); }
+  /* 把条目文字拆成：普通文字 / setvar / addvar / getvar（花括号按层数配对，内容里有 {{user}} 之类也不会断） */
+  function tkParse(t) {
+    var out = [], i = 0, last = 0, d, j, end, inner, m, rest, k, x;
+    while ((i = t.indexOf('{{', i)) >= 0) {
+      d = 0; j = i; end = -1;
+      while (j < t.length) { if (t.substr(j, 2) === '{{') { d++; j += 2; } else if (t.substr(j, 2) === '}}') { d--; j += 2; if (!d) { end = j; break; } } else j++; }
+      if (end < 0) break;
+      inner = t.slice(i + 2, end - 2); m = /^\s*(set|add|get)(?:global)?var::/i.exec(inner);
+      if (m) {
+        rest = inner.slice(m[0].length); k = m[1].toLowerCase();
+        if (last < i) out.push({ k: 'text', raw: t.slice(last, i) });
+        if (k === 'get') out.push({ k: 'get', name: rest.trim() });
+        else { x = rest.indexOf('::'); out.push({ k: k, name: (x < 0 ? rest : rest.slice(0, x)).trim(), content: x < 0 ? '' : rest.slice(x + 2) }); }
+        last = end;
+      }
+      i = end;
+    }
+    if (last < t.length) out.push({ k: 'text', raw: t.slice(last) });
+    return out;
+  }
+  /* 变量条目的词符：set/add 条目被后面的 getvar 抓到了 → 自己显示「-」，词符累加到抓取它的条目上；没抓到的照常显示自己的 */
+  async function tkCompute() {
+    var vars = {}, es = [];
+    S.used.forEach(function (it) {
+      if (it.p.marker) return;
+      var text = String(it.p.content || ''), e = { it: it, parts: tkParse(text), sets: [], base: [], got: [], text: text };
+      e.hasVar = e.parts.some(function (q) { return q.k !== 'text'; });
+      es.push(e);
+      if (!tkOn(it) || !e.hasVar) return;
+      e.parts.forEach(function (q) {
+        if (q.k === 'text') e.base.push(q.raw);
+        else if (q.k === 'set' || q.k === 'add') {
+          var rec = { e: e, content: q.content, cap: false };
+          e.sets.push(rec);
+          if (q.k === 'set' || !vars[q.name]) vars[q.name] = { txt: q.content, srcs: [rec] };
+          else { vars[q.name].txt += q.content; vars[q.name].srcs.push(rec); }
+        } else {
+          var v = vars[q.name];
+          if (v) { e.got.push(v.txt); v.srcs.forEach(function (r) { r.cap = true; }); }
+        }
+      });
+    });
+    for (var i = 0; i < es.length; i++) {
+      var e = es[i], it = e.it; it.__tkDash = false;
+      if (!tkOn(it) || !e.hasVar) { it.__tk = await tkCount(e.text); continue; }
+      var own = e.base.join('') + e.sets.filter(function (r) { return !r.cap; }).map(function (r) { return r.content; }).join('\n');
+      if (e.sets.length && !e.got.length && !own.trim()) {   /* 内容全被抓走，或者只是清空用的空 set */ it.__tk = 0; it.__tkDash = true; continue; }
+      var n = own.trim() ? await tkCount(own) : 0;
+      for (var g = 0; g < e.got.length; g++) n += await tkCount(e.got[g]);
+      it.__tk = n;
+    }
+  }
+  function tkShow(it) { return it.__tkDash ? '-' : (it.__tk != null ? tkFmt(it.__tk) : '…'); }
   async function tkPaint() {
     if (!S || !S.used) return;
-    var sess = S, sum = 0, gsum = {}, list = S.used.filter(function (it) { return !it.p.marker; });
-    for (var i = 0; i < list.length; i++) {
-      var it = list[i], n = await tkCount(String(it.p.content || ''));
-      if (S !== sess) return;
-      it.__tk = n;
-      if (tkOn(it)) sum += n;
-      var g = gOf(it); if (g && it.en) gsum[g] = (gsum[g] || 0) + n;
-    }
+    var sess = S, sum = 0, gsum = {};
+    await tkCompute();
+    if (S !== sess) return;
+    S.used.forEach(function (it) {
+      if (it.p.marker || it.__tk == null) return;
+      if (tkOn(it)) sum += it.__tk;
+      var g = gOf(it); if (g && it.en) gsum[g] = (gsum[g] || 0) + it.__tk;
+    });
     var root = ROOT;
     root.querySelectorAll('.pst-tkc').forEach(function (b) { b.textContent = '🔢 ' + tkFmt(sum); b.classList.toggle('on', TK.on); b.title = '预设自己的已启用条目总词符（不含世界书、人设、对话示例、历史等系统条目；宏按原文数，实际发送时展开后会略有出入）。点一下显示/隐藏每条的词符数'; });
-    root.querySelectorAll('.pst-tkb').forEach(function (b) { var x = S.used.filter(function (it) { return it.p.identifier === b.getAttribute('data-tk'); })[0]; b.textContent = x && x.__tk != null ? tkFmt(x.__tk) : '…'; });
+    root.querySelectorAll('.pst-tkb').forEach(function (b) { var x = S.used.filter(function (it) { return it.p.identifier === b.getAttribute('data-tk'); })[0]; b.textContent = x ? tkShow(x) : '…'; b.title = x && x.__tkDash ? '这条的变量被后面的 getvar 抓取了，词符数算在抓取它的那一条上' : ''; });
     root.querySelectorAll('.pst-gh[data-g] .gc').forEach(function (e) {
       var g = e.parentNode.getAttribute('data-g'), base = e.getAttribute('data-base') || e.textContent; e.setAttribute('data-base', base);
       e.textContent = TK.on && g ? base + ' · ' + tkFmt(gsum[g] || 0) : base;
@@ -1053,7 +1106,7 @@ function pstStart() {
       else if (it.ai) nw.appendChild(h('span', { class: 'pst-aitag', title: it.ai === 'gcopy' ? '小嘎巴改写的副本（原条目在它正上方，没被改动；副本默认关闭）' : (it.ai === 'gmod' ? '小嘎巴动过这条（改写 / 重命名 / 改身份 / 开关 / 移动）' : (it.ai === 'gnew' ? '小嘎巴新建的条目' : (it.ai === 'edit' ? 'AI 改过这条（加了变量）' : 'AI 缝合时新建的条目'))), text: 'AI' }));
       var shOn = !((S.mode === 'write' || S.mode === 'edit') && shUI()[S.mode]) && isShield(it);
       if (shOn) nw.appendChild(h('span', { class: 'pst-aitag pst-shtag', style: it.ai ? '' : 'left:8px', title: '内容已屏蔽：AI 只能看到这条的标题（可在「⋯」里取消）', text: '🚫' }));
-      if (TK.on && !unused) { nw.classList.add('tk'); nw.appendChild(h('span', { class: 'pst-tkb', 'data-tk': p.identifier, text: it.__tk != null ? tkFmt(it.__tk) : '…' })); }
+      if (TK.on && !unused) { nw.classList.add('tk'); nw.appendChild(h('span', { class: 'pst-tkb', 'data-tk': p.identifier, text: tkShow(it) })); }
       var vr = it.ai && AI.ver && AI.ver[p.identifier];
       if (vr) nw.appendChild(h('button', { class: 'pst-vbtn', style: shOn ? 'left:52px' : '', title: vr.cur === 'b' ? '点一下恢复成改动前的样子（再点一下回到改动后）' : '点一下回到改动后的样子（再点一下又恢复成改动前）', text: vr.cur === 'b' ? (vr.a.isNew ? '↶ 关掉' : '↶ 原版') : (vr.a.isNew ? '↷ 打开' : '↷ 改后'), onclick: function (e) { e.stopPropagation(); aiVerFlip(it); } }));
       nw.appendChild(h('button', { class: 'pst-v', html: SVG.chev, onclick: function () {
