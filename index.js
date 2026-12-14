@@ -973,11 +973,11 @@ function pstStart() {
     S.used.forEach(function (it) {
       if (it.p.marker || it.__tk == null) return;
       if (tkOn(it)) sum += it.__tk;
-      var g = gOf(it); if (g && it.en) gsum[g] = (gsum[g] || 0) + it.__tk;
+      var g = gOf(it); if (g && tkOn(it)) gsum[g] = (gsum[g] || 0) + it.__tk;
     });
     var root = ROOT;
     root.querySelectorAll('.pst-tkc').forEach(function (b) { b.textContent = '🔢 ' + tkFmt(sum); b.classList.toggle('on', TK.on); b.title = '预设自己的已启用条目总词符（不含世界书、人设、对话示例、历史等系统条目；宏按原文数，实际发送时展开后会略有出入）。点一下显示/隐藏每条的词符数'; });
-    root.querySelectorAll('.pst-tkb').forEach(function (b) { var x = S.used.filter(function (it) { return it.p.identifier === b.getAttribute('data-tk'); })[0]; b.textContent = x ? tkShow(x) : '…'; b.title = x && x.__tkDash ? '这条的变量被后面的 getvar 抓取了，词符数算在抓取它的那一条上' : ''; });
+    root.querySelectorAll('.pst-tkb').forEach(function (b) { var x = S.used.filter(function (it) { return it.p.identifier === b.getAttribute('data-tk'); })[0]; var sh = !(x && !tkOn(x)); b.style.display = sh ? '' : 'none'; b.parentNode.classList.toggle('tk', sh); b.textContent = x ? tkShow(x) : '…'; b.title = x && x.__tkDash ? '这条的变量被后面的 getvar 抓取了，词符数算在抓取它的那一条上' : ''; });
     root.querySelectorAll('.pst-gh[data-g] .gc').forEach(function (e) {
       var g = e.parentNode.getAttribute('data-g'), base = e.getAttribute('data-base') || e.textContent; e.setAttribute('data-base', base);
       e.textContent = TK.on && g ? base + ' · ' + tkFmt(gsum[g] || 0) : base;
@@ -1106,7 +1106,7 @@ function pstStart() {
       else if (it.ai) nw.appendChild(h('span', { class: 'pst-aitag', title: it.ai === 'gcopy' ? '小嘎巴改写的副本（原条目在它正上方，没被改动；副本默认关闭）' : (it.ai === 'gmod' ? '小嘎巴动过这条（改写 / 重命名 / 改身份 / 开关 / 移动）' : (it.ai === 'gnew' ? '小嘎巴新建的条目' : (it.ai === 'edit' ? 'AI 改过这条（加了变量）' : 'AI 缝合时新建的条目'))), text: 'AI' }));
       var shOn = !((S.mode === 'write' || S.mode === 'edit') && shUI()[S.mode]) && isShield(it);
       if (shOn) nw.appendChild(h('span', { class: 'pst-aitag pst-shtag', style: it.ai ? '' : 'left:8px', title: '内容已屏蔽：AI 只能看到这条的标题（可在「⋯」里取消）', text: '🚫' }));
-      if (TK.on && !unused) { nw.classList.add('tk'); nw.appendChild(h('span', { class: 'pst-tkb', 'data-tk': p.identifier, text: tkShow(it) })); }
+      if (TK.on && !unused) { if (tkOn(it)) nw.classList.add('tk'); nw.appendChild(h('span', { class: 'pst-tkb', 'data-tk': p.identifier, style: tkOn(it) ? '' : 'display:none', text: tkShow(it) })); }
       var vr = it.ai && AI.ver && AI.ver[p.identifier];
       if (vr) nw.appendChild(h('button', { class: 'pst-vbtn', style: shOn ? 'left:52px' : '', title: vr.cur === 'b' ? '点一下恢复成改动前的样子（再点一下回到改动后）' : '点一下回到改动后的样子（再点一下又恢复成改动前）', text: vr.cur === 'b' ? (vr.a.isNew ? '↶ 关掉' : '↶ 原版') : (vr.a.isNew ? '↷ 打开' : '↷ 改后'), onclick: function (e) { e.stopPropagation(); aiVerFlip(it); } }));
       nw.appendChild(h('button', { class: 'pst-v', html: SVG.chev, onclick: function () {
