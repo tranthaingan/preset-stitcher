@@ -1287,7 +1287,7 @@ function pstStart() {
     el.appendChild(h('span', { class: 'gv', html: SVG.chev }));
     el.appendChild(h('div', { class: 'gn', text: g.name }));
     el.appendChild(h('div', { class: 'gc', text: n + ' 条' }));
-    el.appendChild(h('div', { class: 'gs', text: g.collapsed ? '已折叠' : '已展开' }));
+    if (S.mode !== 'edit') el.appendChild(h('div', { class: 'gs', text: g.collapsed ? '已折叠' : '已展开' }));   /* 当前预设界面：箭头已经表示折叠状态，去掉这个标签，给组名腾位置 */
     if (S.mode === 'edit') {
       var gateOn = g.enabled !== false;
       el.appendChild(h('button', { class: 'pst-sw' + (gateOn ? ' on' : ''), title: gateOn ? '停用本组（保留子词条选择）' : '启用本组（仅已开启子词条生效）', 'aria-label': gateOn ? '停用本组' : '启用本组', onclick: function (e) {
