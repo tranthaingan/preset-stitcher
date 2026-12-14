@@ -373,7 +373,7 @@ function pstStart() {
   '.pst-gh.none{border-color:var(--bd2);background:transparent;cursor:default;opacity:.85}' +
   '.pst-gh .gn{flex:1;min-width:0;font-weight:700;font-size:15px;word-break:break-all}.pst-gh .gc{font-size:12px;color:var(--dim)}' +
   '.pst-gh .gs{flex:0 0 auto;font-size:11px;font-weight:700;padding:2px 9px;border-radius:999px;background:var(--card);border:1px solid var(--bd2);color:var(--dim)}.pst-gh.col .gs{background:var(--ac);border-color:var(--ac);color:var(--on)}' +
-  '.pst-gh .gv{display:flex;width:20px;flex:0 0 auto}.pst-gh .gv svg{width:16px;height:16px;transition:transform .18s}.pst-gh.col .gv svg{transform:rotate(180deg)}' +
+  '.pst-gh .gv{display:flex;width:20px;flex:0 0 auto}.pst-gh .gv svg{width:16px;height:16px;transition:transform .18s;transform:rotate(180deg)}.pst-gh.col .gv svg{transform:none}' +
   '#pst-root .pst-gh .pst-ib{width:30px;height:30px;border-radius:9px}.pst-hsp{width:30px;height:30px;flex:0 0 auto}.pst-gh .pst-sw,.pst-gh .pst-hsp{margin-right:-4px}' +
   '#pst-root select{background-color:var(--card) !important;color:var(--tx) !important;-webkit-text-fill-color:var(--tx) !important;min-height:40px}' +
   '.pst-card.gz{display:none}' +
