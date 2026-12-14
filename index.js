@@ -6247,10 +6247,21 @@ async function pstFail(err, info) {
   const url = await pstRepoUrl(info);
   box.style.display = '';
   box.innerHTML =
-    '<div style="margin-bottom:4px">自动更新没成功。可以这样手动更新：<br>① 扩展面板 → 管理扩展 → 找到「缝缝器」→ 删除；<br>② 扩展 → 安装扩展 → 粘贴下面的链接 → 安装。</div>' +
+    '<div style="margin-bottom:4px">自动更新没成功。可以这样手动更新：<br>① 点下面的「删除缝缝器」（不会刷新酒馆）；<br>② 扩展 → 安装扩展 → 粘贴下面的链接 → 安装，装完刷新一次。</div>' +
     (url
       ? '<div class="pst-link-row"><input type="text" readonly class="text_pole" id="pst_upd_link" value="' + pstEsc(url) + '"><button type="button" class="menu_button" id="pst_upd_copy">复制链接</button></div>'
-      : '<div>（作者还没在 manifest.json 的 homePage 里填写扩展链接）</div>');
+      : '<div>（作者还没在 manifest.json 的 homePage 里填写扩展链接）</div>') +
+    '<div style="margin-top:6px"><button type="button" class="menu_button" id="pst_upd_del" style="width:auto;color:#ff6b6b">🗑 删除缝缝器（不刷新酒馆）</button></div>';
+  const dl = document.getElementById('pst_upd_del');
+  if (dl) dl.addEventListener('click', async function () {
+    if (!window.confirm('确定删除缝缝器吗？删除后请马上用上面的链接重新安装。你的设置和 AI 配置存在酒馆设置里，不会丢。')) return;
+    dl.disabled = true;
+    try {
+      await pstApi('/api/extensions/delete');
+      pstStatus('<b>已删除缝缝器</b>。现在去 扩展 → 安装扩展，粘贴上面的链接安装，装完刷新一次页面。');
+      pstToast('success', '已删除，请用链接重新安装');
+    } catch (e) { dl.disabled = false; pstStatus('删除失败：' + pstEsc(e && e.message ? e.message : e)); }
+  });
   const cp = document.getElementById('pst_upd_copy');
   if (cp) cp.addEventListener('click', async function () {
     const inp = document.getElementById('pst_upd_link'); let ok = false;
