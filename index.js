@@ -5876,9 +5876,10 @@ var PST_STITCH_JUDGE = [
     function drawMode() {
       modeBox.innerHTML = '';
       [[false, '只看正文和思考过程', '用来查思维链、标签、内容问题'], [true, '正文、思考过程 + 排版代码', '多看一份页面上实际画出来的代码，用来查多余空白、错位、样式不对']].forEach(function (o) {
-        var rb = h('input', { type: 'radio', name: 'pst-fm-' + (own ? 'once' : 'shared'), onchange: function () { setHtml(o[0]); } });
-        rb.checked = htmlOn() === o[0];
-        modeBox.appendChild(h('label', { style: 'display:flex;gap:8px;align-items:flex-start;padding:2px 0' }, [rb, h('span', { style: 'flex:1;min-width:0;font-size:14px' }, [o[1], h('div', { class: 'pst-pn', style: 'padding:0;font-size:12px', text: o[2] })])]));
+        var on = htmlOn() === o[0];
+        modeBox.appendChild(h('button', { class: 'pst-gb', style: 'height:auto;min-height:44px;padding:8px 12px;text-align:left;display:flex;flex-direction:column;align-items:flex-start;gap:2px;white-space:normal;' + (on ? 'background:var(--ac);border-color:var(--ac);color:#fff' : ''), onclick: function () { setHtml(o[0]); } }, [
+          h('span', { style: 'font-size:14px;font-weight:700', text: (on ? '✓ ' : '') + o[1] }),
+          h('span', { style: 'font-size:12px;font-weight:400;opacity:.85', text: o[2] })]));
       });
     }
     function draw() {
