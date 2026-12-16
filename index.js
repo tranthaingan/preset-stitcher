@@ -4617,7 +4617,8 @@ var PST_STITCH_JUDGE = [
       if (endAt < 0) { rest += t.slice(i); break; }
       var chunk = t.slice(st, endAt + 1), o = null;
       if (/"op"\s*:/.test(chunk)) { try { o = JSON.parse(chunk); } catch (e1) { try { o = JSON.parse(aiFixJson(chunk)); } catch (e2) { o = null; } } }
-      if (o && typeof o === 'object' && AI_OPS.indexOf(o.op) >= 0) { out.push(o); rest += t.slice(i, st); }
+      if (o && typeof o === 'object' && Array.isArray(o.ops)) { var sub = o.ops.filter(function (x) { return x && typeof x === 'object' && AI_OPS.indexOf(x.op) >= 0; }); if (sub.length) { sub.forEach(function (x) { out.push(x); }); rest += t.slice(i, st); } else rest += t.slice(i, endAt + 1); }
+      else if (o && typeof o === 'object' && AI_OPS.indexOf(o.op) >= 0) { out.push(o); rest += t.slice(i, st); }
       else rest += t.slice(i, endAt + 1);
       i = endAt + 1;
     }
@@ -5587,7 +5588,7 @@ var PST_STITCH_JUDGE = [
   }
   function kbName(e) { return cleanName(e.comment || e.name) || cleanName(kbKeys(e.key).join(',')) || '（无标题条目）'; }
   async function kbGather(scan) {
-    var names = Array.isArray(pstSettings().aiKb) ? pstSettings().aiKb : [];
+    var names = (Array.isArray(pstSettings().aiKb) ? pstSettings().aiKb : []);
     if (!names.length) return null;
     var consts = [], matched = [], vecSkip = 0, fail = [], hitKeys = [], CAP = 8000, size = 0, parts = [];
     for (var i = 0; i < names.length; i++) {
@@ -5715,10 +5716,10 @@ var PST_STITCH_JUDGE = [
     draw();
     return wrap;
   }
-  function aiKbOn() { var n = pstSettings().aiKb; return Array.isArray(n) && n.length > 0; }
+  function aiKbOn() { var n = pstSettings().aiKb; return (Array.isArray(n) && n.length > 0); }
   /* 拆开操作单：读取范围内的 request_read 自动放行；search_kb 当场检索。这两样都不用用户确认 */
   function aiPreOps(ops) {
-    var reads = [], kws = [], rest = [], handled = false, needAsk = false, rsReads = [], wbReads = [], wbDenied = [], rl = [];
+    var freshN = 0, reads = [], kws = [], rest = [], handled = false, needAsk = false, rsReads = [], wbReads = [], wbDenied = [], rl = [];
     ops.forEach(function (o) {
       if (o.op === 'read_rules') {
         handled = true;
@@ -5749,12 +5750,12 @@ var PST_STITCH_JUDGE = [
         var its = rawIds.map(aiItem).filter(function (x) { return x && !x.p.marker; });
         if (AI.stitch) its.forEach(function (x) { if (!isShield(x)) AI.scope[x.p.identifier] = true; });
         var inS = its.filter(function (x) { return AI.scope[x.p.identifier]; });
-        inS.forEach(function (x) { AI.loaded[x.p.identifier] = true; if (reads.indexOf(x) < 0) reads.push(x); });
+        inS.forEach(function (x) { if (!AI.loaded[x.p.identifier]) freshN++; AI.loaded[x.p.identifier] = true; if (reads.indexOf(x) < 0) reads.push(x); });
         if (inS.length) handled = true;
         if (its.length > inS.length || wAsk.length) { needAsk = true; rest.push(Object.assign({}, o, { ids: rawIds.filter(function (v) { var x = aiItem(v); return !x || inS.indexOf(x) < 0; }).concat(wAsk) })); }
       } else rest.push(o);
     });
-    return { reads: reads, kws: kws, rest: rest, handled: handled, needAsk: needAsk, rsReads: rsReads, wbReads: wbReads, wbDenied: wbDenied, rules: rl };
+    return { freshN: freshN, reads: reads, kws: kws, rest: rest, handled: handled, needAsk: needAsk, rsReads: rsReads, wbReads: wbReads, wbDenied: wbDenied, rules: rl };
   }
   /* 动手之前：把要做的事列出来，弹窗让用户确认一次；同意后整批执行，中间不再问 */
   function aiPlanConfirm(m) {
@@ -5806,6 +5807,8 @@ var PST_STITCH_JUDGE = [
       if (pre.wbDenied && pre.wbDenied.length) notes.push('🚫 小嘎巴想读这些世界书条目，但它们被你屏蔽了，没给它看：' + pre.wbDenied.join('、') + '。');
       var RN = { write: '写提示词规则', stitch: '缝合规则' };
       var repRules = !!(pre.rules && pre.rules.length && pre.rules.every(function (k) { return AI.rulesSeen[k]; }));
+      var repRead = !!(pre.reads.length && !pre.freshN && !pre.kws.length && !pre.rules.length && !pre.needAsk && !ops.length);
+      if (repRead) rulesRetry = '【缝缝器】你要读的这几条早就读过了，全文就在【已授权全文的条目】里，不要再 request_read。请直接给出这次的操作单（<ops>…</ops>），或者用一句话问用户。';
       if (repRules) rulesRetry = '【缝缝器】你要读的规则早就附在你的系统说明里了（看「【缝合规则】」「【写提示词规则】」那几段），不要再申请读取，直接按现有的资料继续做。';
       if (pre.rules && pre.rules.length) { pre.rules.forEach(function (k) { AI.rulesSeen[k] = true; }); notes.push('📜 小嘎巴去看了：' + pre.rules.map(function (k) { return '「' + RN[k] + '」'; }).join('、')); }
       if (!pre.handled && ops.length) {
@@ -5833,7 +5836,7 @@ var PST_STITCH_JUDGE = [
           if (kbr) { if (kbr.text) AI.kbText = (AI.kbText ? AI.kbText + '\n\n' : '') + kbr.text; notes.push('🔎 小嘎巴查了知识库（关键词：' + pre.kws.join('、') + '）\n' + kbr.note); }
           else notes.push('📚 没有选知识库，跳过检索。');
         }
-        if (!ops.length) { if (AI.depth < (repRules ? 3 : 8)) again = true; else notes.push('（读取、检索已经好几轮了，先按手头的资料来。）'); }
+        if (!ops.length) { if (AI.depth < (repRules || repRead ? 2 : 8)) again = true; else notes.push('（读取、检索已经好几轮了，先按手头的资料来。）'); }
       }
       var m = { role: 'assistant', text: pr.text || (ops.length || again ? '' : (pre.handled ? '（资料查了好几轮了，先说到这儿，你告诉我下一步想怎么做就行。）' : aiClean(raw))), histText: again ? '（我先去查了资料）' : '', ops: ops, auto: aiAuto() };
       if (ops.length) m.planText = ops.map(function (o, i) { return (i + 1) + '. ' + aiPlan(o).text; }).join('\n');
