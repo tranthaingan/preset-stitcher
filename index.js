@@ -548,7 +548,7 @@ function pstStart() {
       var cp = function (o) { return JSON.parse(JSON.stringify(o)); };
       if (Array.isArray(preset.prompts)) live.prompts = cp(preset.prompts);
       if (Array.isArray(preset.prompt_order)) live.prompt_order = cp(preset.prompt_order);
-      if (preset.extensions && typeof preset.extensions === 'object' && live.extensions && typeof live.extensions === 'object') live.extensions = cp(preset.extensions);
+      if (preset.extensions && typeof preset.extensions === 'object') live.extensions = cp(preset.extensions);
     } catch (e) { return false; }
     try {
       var mod = await P.eval("import('/scripts/openai.js')");
@@ -2421,6 +2421,14 @@ function pstStart() {
       if (live && live !== preset && preset && preset.extensions && Array.isArray(preset.extensions.stitch_groups)) {
         if (!live.extensions || typeof live.extensions !== 'object' || Array.isArray(live.extensions)) live.extensions = {};
         live.extensions.stitch_groups = clone(preset.extensions.stitch_groups);
+      }
+      /* 酒馆原生「导出」读的是它内存里存着的这份预设：把条目、顺序、预设正则、脚本也一并同步过去，不然导出来是旧的 */
+      if (live && live !== preset && preset) {
+        if (!live.extensions || typeof live.extensions !== 'object' || Array.isArray(live.extensions)) live.extensions = {};
+        if (Array.isArray(preset.prompts)) live.prompts = clone(preset.prompts);
+        if (Array.isArray(preset.prompt_order)) live.prompt_order = clone(preset.prompt_order);
+        var pe = preset.extensions && typeof preset.extensions === 'object' ? preset.extensions : {};
+        ['regex_scripts', 'tavern_helper', 'TavernHelper_scripts'].forEach(function (k) { if (k in pe) live.extensions[k] = clone(pe[k]); else delete live.extensions[k]; });
       }
       tgDropOv(name);
       setTimeout(function () { tgApply(true); }, 300);
