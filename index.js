@@ -5369,14 +5369,31 @@ var PST_STITCH_JUDGE = [
   }
   /* ---------- 次体预设条目列表的「？」：小嘎巴帮你挑条目 ---------- */
   /* 小嘎巴推荐的条目：算出每条在次体预设里的邻居，主体预设里也有的邻居当作定位参考 */
+  /* 比标题用：去掉空格、表情、标点、v1.2 这类版本号，只剩文字和数字 */
+  function pstNt(s) { return String(cleanName(s) || '').toLowerCase().replace(/v\s*\d+(\.\d+)*/g, '').replace(/[^\u4e00-\u9fa5a-z0-9]/g, ''); }
+  /* 新旧对比（纯代码，不靠 AI）：次体预设里有、主体预设（含未使用的）里没有的条目 */
+  function pickDiffNew(ents) {
+    var all = ((S && S.used) || []).concat((S && S.unused) || []).filter(function (it) { return it && it.p && !it.p.marker; });
+    var mT = {}, mC = {}, mI = {};
+    all.forEach(function (it) { var t = pstNt(it.p.name); if (t) mT[t] = (mT[t] || 0) + 1; var c = String(it.p.content || '').replace(/\s+/g, ''); if (c.length >= 20) mC[c] = true; if (it.p.identifier) mI[it.p.identifier] = true; });
+    var fresh = [], same = 0, changed = [];
+    ents.forEach(function (p, i) {
+      var t = pstNt(p.name), c = String(p.content || '').replace(/\s+/g, '');
+      if (p.identifier && mI[p.identifier]) { same++; return; }
+      if (c.length >= 20 && mC[c]) { same++; return; }
+      if (t && mT[t] > 0) { mT[t]--; same++; changed.push(cleanName(p.name)); return; }
+      fresh.push(i);
+    });
+    return { fresh: fresh, same: same };
+  }
   function pickPosHints(ents, idx) {
     var mainT = {}, sel = {};
-    ((S && S.used) || []).forEach(function (it) { var t = cleanName(it.p.name); if (t) mainT[t] = true; });
+    ((S && S.used) || []).forEach(function (it) { var t = pstNt(it.p.name); if (t) mainT[t] = cleanName(it.p.name); });
     idx.forEach(function (i) { sel[i] = true; });
     return idx.map(function (i) {
       var prev = '', next = '', a, b, t;
-      for (a = i - 1; a >= 0; a--) { if (sel[a]) continue; t = cleanName(ents[a].name); if (t && mainT[t]) { prev = t; break; } }
-      for (b = i + 1; b < ents.length; b++) { if (sel[b]) continue; t = cleanName(ents[b].name); if (t && mainT[t]) { next = t; break; } }
+      for (a = i - 1; a >= 0; a--) { if (sel[a]) continue; t = pstNt(ents[a].name); if (t && mainT[t]) { prev = mainT[t]; break; } }
+      for (b = i + 1; b < ents.length; b++) { if (sel[b]) continue; t = pstNt(ents[b].name); if (t && mainT[t]) { next = mainT[t]; break; } }
       var follow = i > 0 && sel[i - 1] ? '在次体预设里紧跟在这批新增的「' + (cleanName(ents[i - 1].name) || '（未命名）') + '」后面；' : '';
       if (!prev && !next && !follow) return '';
       return follow + (prev ? '它前面最近的、主体预设里也有的条目是「' + prev + '」；' : '') + (next ? '它后面最近的、主体预设里也有的条目是「' + next + '」；' : '');
@@ -5407,6 +5424,14 @@ var PST_STITCH_JUDGE = [
       body.innerHTML = '';
       body.appendChild(h('div', { class: 'pst-pn', style: 'padding:0;font-size:12px', text: '你玩过「' + name + '」吗？比较喜欢、看中次体预设的什么？告诉我，我帮你从里面推荐条目。' }));
       body.appendChild(h('div', { class: 'pst-pn', style: 'padding:0;font-size:12px', text: '如果「' + name + '」是主体预设的新版本，也可以直接告诉我：我会对比两边的条目，找出新版多出来的，你勾选后我再帮你缝进主体预设对应的位置。' }));
+      body.appendChild(h('button', { class: 'pst-pb', style: 'align-self:flex-start;white-space:normal;text-align:left', text: '🆚 「' + name + '」是主体的新版：直接对比，找出新增的条目', onclick: function () {
+        if (busy) return;
+        var df = pickDiffNew(ents);
+        st.msgs.push({ role: 'user', text: '（点了：对比新旧，找新增）' });
+        if (!df.fresh.length) st.msgs.push({ role: 'assistant', text: '对比完了：「' + name + '」里的 ' + ents.length + ' 条，主体预设里都已经有了（按标题、内容、条目编号对过），没有新增的。' });
+        else st.msgs.push({ role: 'assistant', text: '程序对比完了（按标题、内容、条目编号，没有让 AI 猜）：次体共 ' + ents.length + ' 条，主体里已经有 ' + df.same + ' 条，这些一律不缝、不动你自己改过的；主体里没有的新增 ' + df.fresh.length + ' 条，在下面。位置按它们在新版里的邻居来放。', sug: { ids: df.fresh } });
+        render();
+      } }));
       st.msgs.forEach(function (m) {
         if (m.role === 'user') body.appendChild(h('div', { class: 'aib u', style: 'align-self:flex-end', text: m.text }));
         else if (m.role === 'sys') body.appendChild(h('div', { class: 'aib s', text: m.text }));
