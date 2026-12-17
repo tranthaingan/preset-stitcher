@@ -400,7 +400,9 @@ function pstStart() {
   '.pst-rse{padding:4px 6px;font-size:12px;color:var(--dim)}' +
   '.pst-sheet{position:absolute;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:flex-end;justify-content:center;z-index:6}' +
   '.pst-pan{width:100%;max-width:560px;height:78%;background:var(--bg);border:1px solid var(--bd);border-bottom:0;border-radius:20px 20px 0 0;display:flex;flex-direction:column;overflow:hidden}' +
-  '.pst-ph{display:flex;align-items:center;gap:8px;padding:12px 12px 8px}.pst-ph .pst-ttl{font-size:16px}' +
+  '.pst-grab{flex:none;height:24px;display:flex;align-items:center;justify-content:center;touch-action:none;cursor:ns-resize;-webkit-user-select:none;user-select:none}.pst-grab:after{content:"";width:48px;height:5px;border-radius:3px;background:var(--bd2)}' +
+  '.pst-sheet.shrunk{background:transparent;pointer-events:none}.pst-sheet.shrunk .pst-pan{pointer-events:auto;box-shadow:0 -6px 22px rgba(0,0,0,.5)}' +
+  '.pst-ph{display:flex;align-items:center;gap:8px;padding:4px 12px 8px}.pst-ph .pst-ttl{font-size:16px}' +
   '.pst-pl{flex:1;min-height:0;overflow-y:auto;padding:4px 12px calc(14px + env(safe-area-inset-bottom));overscroll-behavior:contain}' +
   '.pst-pn{padding:0 14px 8px;font-size:12px;color:var(--dim);line-height:1.5}' +
   /* 次体词条：一个框一个名字，整行宽 */
@@ -1551,9 +1553,25 @@ function pstStart() {
     closeLayers();
     var pan = h('div', { class: 'pst-pan' }), sheet = h('div', { class: 'pst-sheet', onpointerdown: function (e) { if (e.target === sheet) sheet.remove(); } }, [pan]);
     ROOT.appendChild(sheet);
+    /* 顶上的小横条：按住上下拖，可以把这个弹窗拉矮（最矮占屏幕 3 成），拉矮后上面的主体预设就能滑动、对照；拉回最高就恢复原样 */
+    var topH = 0.78, minH = 0.3;
+    function grabBar() {
+      var el = h('div', { class: 'pst-grab' }), drag = false;
+      el.addEventListener('pointerdown', function (e) { drag = true; try { el.setPointerCapture(e.pointerId); } catch (x) {} e.preventDefault(); });
+      el.addEventListener('pointermove', function (e) {
+        if (!drag) return;
+        var r = sheet.getBoundingClientRect(), H = r.height || 1, hh = (r.bottom - e.clientY) / H;
+        hh = Math.max(minH, Math.min(topH, hh));
+        pan.style.height = (hh * 100).toFixed(1) + '%';
+        sheet.classList.toggle('shrunk', hh < topH - 0.02);
+      });
+      var end = function () { drag = false; };
+      el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+      return el;
+    }
     function header(title, onBack, extra) {
-      return h('div', { class: 'pst-ph' }, [onBack ? h('button', { class: 'pst-ib', html: SVG.back, onclick: onBack }) : null,
-        h('div', { class: 'pst-ttl', text: title }), extra || null, h('button', { class: 'pst-ib', html: SVG.close, onclick: function () { sheet.remove(); } })]);
+      return h('div', { style: 'flex:none' }, [grabBar(), h('div', { class: 'pst-ph' }, [onBack ? h('button', { class: 'pst-ib', html: SVG.back, onclick: onBack }) : null,
+        h('div', { class: 'pst-ttl', text: title }), extra || null, h('button', { class: 'pst-ib', html: SVG.close, onclick: function () { sheet.remove(); } })])]);
     }
     return { sheet: sheet, pan: pan, header: header };
   }
@@ -1877,8 +1895,8 @@ function pstStart() {
   function rsSection() {
     var box = h('div', { class: 'pst-rs' });
     var wr = S.mode === 'write';
-    box.appendChild(h('div', { class: 'pst-rsh', text: wr ? '正则和脚本（随这个预设一起保存，导出预设时也会带上）' : '正则和脚本（主体预设自带的，缝进来的也放在这里）' }));
-    if (wr) box.appendChild(h('div', { style: 'display:flex;gap:8px;margin:6px 0' }, [
+    box.appendChild(h('div', { class: 'pst-rsh', text: wr ? '正则和脚本（随这个预设一起保存，导出预设时也会带上）' : '正则和脚本（主体预设自带的，新建的、缝进来的也放在这里，点保存时随预设一起保存）' }));
+    box.appendChild(h('div', { style: 'display:flex;gap:8px;margin:6px 0' }, [
       h('button', { class: 'pst-gb', style: 'flex:1', text: '＋ 新建正则', onclick: function () { rsNew('regex'); } }),
       h('button', { class: 'pst-gb', style: 'flex:1', text: '＋ 新建脚本', onclick: function () { rsNew('script'); } })]));
     if (S.mode === 'stitch') box.appendChild(h('button', { class: 'pst-rsb', onclick: openRsSheet }, [h('span', { text: '🧵' }), h('span', { class: 't', text: '缝合正则和脚本' }), h('span', { text: '→' })]));
@@ -3258,7 +3276,7 @@ var PST_STITCH_JUDGE = [
     '#pst-root .pst-aih{display:flex;align-items:center;gap:4px;padding:8px 8px 8px 14px;border-bottom:1px solid var(--bd)}',
     '#pst-root .pst-aih .tt{flex:1;font-weight:700;font-size:15px;white-space:nowrap;min-width:0}',
     '#pst-root .pst-aim{flex:1;min-height:0;overflow-y:auto;padding:10px 12px;display:flex;flex-direction:column;gap:8px}',
-    '#pst-root .aib{max-width:92%;padding:8px 11px;border-radius:12px;font-size:14px;line-height:1.55;white-space:pre-wrap;word-break:break-word}',
+    '#pst-root .aib{flex:none;max-width:92%;padding:8px 11px;border-radius:12px;font-size:14px;line-height:1.55;white-space:pre-wrap;word-break:break-word}',
     '#pst-root .aib .aicp{display:block;margin:4px 0 -2px auto;width:28px;height:24px;padding:0;border:1px solid var(--bd2);border-radius:7px;background:transparent;color:inherit;font-size:13px;line-height:22px;text-align:center;cursor:pointer;opacity:.75}',
     '#pst-root .aib .aicp:active{opacity:1}',
     '#pst-root .aib.u{align-self:flex-end;background:var(--ac);color:var(--on)}',
@@ -5422,9 +5440,9 @@ var PST_STITCH_JUDGE = [
     function nmOf(i) { return cleanName(ents[i].name) || '（未命名）'; }
     function render() {
       body.innerHTML = '';
-      body.appendChild(h('div', { class: 'pst-pn', style: 'padding:0;font-size:12px', text: '你玩过「' + name + '」吗？比较喜欢、看中次体预设的什么？告诉我，我帮你从里面推荐条目。' }));
-      body.appendChild(h('div', { class: 'pst-pn', style: 'padding:0;font-size:12px', text: '如果「' + name + '」是主体预设的新版本，也可以直接告诉我：我会对比两边的条目，找出新版多出来的，你勾选后我再帮你缝进主体预设对应的位置。' }));
-      body.appendChild(h('button', { class: 'pst-pb', style: 'align-self:flex-start;white-space:normal;text-align:left', text: '🆚 「' + name + '」是主体的新版：直接对比，找出新增的条目', onclick: function () {
+      body.appendChild(h('div', { class: 'pst-pn', style: 'padding:0;font-size:12px;flex:none', text: '你玩过「' + name + '」吗？比较喜欢、看中次体预设的什么？告诉我，我帮你从里面推荐条目。' }));
+      body.appendChild(h('div', { class: 'pst-pn', style: 'padding:0;font-size:12px;flex:none', text: '如果「' + name + '」是主体预设的新版本，也可以直接告诉我：我会对比两边的条目，找出新版多出来的，你勾选后我再帮你缝进主体预设对应的位置。' }));
+      body.appendChild(h('button', { class: 'pst-pb', style: 'align-self:flex-start;flex:none;white-space:normal;text-align:left;height:auto;min-height:36px;padding:8px 12px;line-height:1.4', text: '🆚 「' + name + '」是主体的新版：直接对比，找出新增的条目', onclick: function () {
         if (busy) return;
         var df = pickDiffNew(ents);
         st.msgs.push({ role: 'user', text: '（点了：对比新旧，找新增）' });
