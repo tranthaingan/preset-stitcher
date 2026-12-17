@@ -1678,15 +1678,20 @@ function pstStart() {
   var SHEET_PICK = null;   /* 缝词条的窗口开着、并且已经在选条目时：点主体预设条目上的 🧵，就直接把勾选的缝到那条下面 */
   /* 一行可展开的使用说明：平时只占一行，不挡条目 */
   function stitchNote(anchorName, isSub) {
-    var lines = ['· 勾选要缝的条目，然后：',
-      '· 点下面「确定缝入」：缝到你最初点 🧵 的那条下面（「' + anchorName + '」）。',
-      '· 点上半屏主体预设里某一条的 🧵：缝到那一条下面（先把窗口往下拖矮，露出主体预设）。',
-      '· 点「AI推荐缝合」：交给小嘎巴按缝合规则判断放哪。',
+    var lines = ['勾选要缝的条目，然后三种缝合方式选择：',
+      '① 点下面「确定缝入」：缝到你最初点 🧵 的那条下面（「' + anchorName + '」）。',
+      '② 按住窗口顶部横条，先把窗口高度往下拖矮，露出主体预设。选中当前次体条目后，点上半屏主体预设里某一个条目上的 🧵 按钮，就会缝到那一条下面。',
+      '③ 点「AI推荐缝合」：交给小嘎巴按缝合规则判断放哪。',
+      '',
+      '提示：',
       isSub ? '· 点条目右边的 ∨ 可展开查看、修改内容；改完点右上角「保存」才会写回这个预设。' : '· 点条目右边的 ∨ 可展开查看、修改内容（只用于这次缝入，不会改世界书）。',
-      '· 按住最上面的横条上下拖，可以调窗口高度。'];
-    var open = false, det = h('div', { style: 'display:none;white-space:pre-line;margin-top:4px', text: lines.join('\n') });
-    var head = h('div', { style: 'cursor:pointer;display:flex;gap:6px;align-items:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis', text: '' });
-    function paint() { head.textContent = (open ? '▴ ' : '▾ ') + '使用说明（点开看）'; det.style.display = open ? 'block' : 'none'; }
+      '· 按住最上面的横条上下拖，可以调窗口高度。',
+      '· 🚫 屏蔽按钮：让 AI 只能看到条目的标题。'];
+    var open = false, G = 'color:#3fb950;font-weight:600';
+    var det = h('div', { style: 'display:none;white-space:pre-line;margin-top:4px', text: lines.join('\n') });
+    var arrow = h('span', { style: G }), tip = h('span', { style: G, text: '（点开看）' });
+    var head = h('div', { style: 'cursor:pointer;display:flex;gap:6px;align-items:center;white-space:nowrap;overflow:hidden;border:1.5px solid #3fb950;background:rgba(63,185,80,.14);border-radius:10px;padding:7px 12px;font-size:14px;color:#3fb950;font-weight:600' }, [h('span', { text: '📖' }), h('span', { text: '使用说明' }), tip, h('span', { style: 'margin-left:auto' }, [arrow])]);
+    function paint() { arrow.textContent = open ? '▴' : '▾'; tip.textContent = open ? '（点收起）' : '（点开看）'; det.style.display = open ? 'block' : 'none'; }
     head.onclick = function () { open = !open; paint(); };
     paint();
     return h('div', { class: 'pst-pn', style: 'padding-bottom:6px;flex:none' }, [head, det]);
