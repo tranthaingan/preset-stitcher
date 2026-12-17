@@ -347,7 +347,7 @@ function pstStart() {
   '.pst-hd.nd{opacity:.25;cursor:default}' +
   '.pst-nw{position:relative;flex:1;min-width:0}' +
   '.pst-tkb{position:absolute;right:36px;top:50%;transform:translateY(-50%);font-size:11px;color:var(--dim);pointer-events:none;font-variant-numeric:tabular-nums}.pst-nw.tk .pst-nm{padding-right:80px}' +
-  '.pst-tkc.on{background:var(--ac) !important;border-color:var(--ac) !important;color:#fff !important}' +
+  '.pst-tkc.on{background:transparent !important;border:2px solid var(--ac) !important;color:var(--tx) !important}' +
   '#pst-root .pst-nm{width:100%;height:32px;padding:0 32px 0 8px;border-radius:9px;background:var(--bg);border:1px solid var(--bd);font-weight:600;font-size:14px}' +
   '.pst-nm.lk{display:flex;align-items:center;color:var(--dim);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding-right:8px}' +
   '#pst-root .pst-v{position:absolute;right:1px;top:1px;width:30px;height:30px;border-radius:8px;color:var(--tx)}' +
