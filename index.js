@@ -129,6 +129,8 @@ function pstStart() {
       ext.tavern_helper.scripts = clone(S.scripts);
     }
   }
+  /* 正则和脚本的「指纹」：保存时拿来判断这次到底有没有改过它们 */
+  function rsSig() { try { return JSON.stringify([S.regex, S.scripts]); } catch (e) { return ''; } }
   function rsNewIds(o) { o.id = uuid(); if (Array.isArray(o.scripts)) o.scripts.forEach(function (c) { c.id = uuid(); }); return o; }
   function rxName(r) { return cleanName(r.scriptName || r.script_name || r.name) || '（未命名正则）'; }
   function scName(x) { return cleanName(x.name) || '（未命名脚本）'; }
@@ -671,10 +673,11 @@ function pstStart() {
     var name = S.main, Sx = S;
     try {
       var preset = exportPreset();
+      var rsNow = rsSig();
       Sx.dirty = false;   /* 保存期间可以直接退出：保存在后台继续，存好会提示 */
       toast('✓ 已保存');
       var res = await overwritePreset(name, preset, false, true);
-      var rsChanged = !!Sx.rsTouched;
+      var rsChanged = rsNow !== Sx.rsSig0; Sx.rsSig0 = rsNow;
       if (S === Sx) clearAiTags(); tgAfterSave(name, preset);
       if (res.mode === 'pm' && rsChanged && res.isCur) { await sleep(300); try { var pmx = stCtx().getPresetManager('openai'), vx = pmx.findPreset(name); if (vx != null && pmx.selectPreset) pmx.selectPreset(vx); } catch (e) {} }
       if (res.mode === 'pm') checkAndReport(name, preset, true);
@@ -871,6 +874,7 @@ function pstStart() {
     var rs = readRS(rawOverride || DB.map[main]); SUBW = {}; var grpRaw = rawOverride || DB.map[main];
     S = { main: main, subs: subs, src: m.src, tIdx: m.tIdx, used: m.used, unused: m.unused, seq: m.seq, open: {}, dirty: false, filter: '', rolePos: lsGet('rolepos', 'bottom'), mode: edit ? 'edit' : (mode === 'write' ? 'write' : 'stitch'), backedUp: false, groups: {}, hadGroups: false, groupsTouched: false, regex: rs.regex, scripts: rs.scripts, shape: rs.shape, rsTouched: false };
     readGroups(grpRaw);
+    S.rsSig0 = rsSig();
     undoStack = []; redoStack = [];
     buildView();
   }
@@ -2396,10 +2400,11 @@ function pstStart() {
       var preset = exportPreset();
       Sx.dirty = false;
       toast('✓ 已保存');
-      var res = await overwritePreset(name, preset, false);
+      var rsNow2 = rsSig(), rsCh2 = rsNow2 !== Sx.rsSig0; Sx.rsSig0 = rsNow2;
+      var res = await overwritePreset(name, preset, false, !rsCh2);   /* 没改过正则和脚本，就只悄悄更新酒馆内存里的条目，不重新加载预设（重新加载会弹「重新加载聊天以使正则生效」） */
       if (S === Sx) clearAiTags(); tgAfterSave(name, preset);
       loadPresets().then(function (d) { DB = d; }).catch(function () {});
-      if (res.mode === 'pm') { checkAndReport(name, preset); }
+      if (res.mode === 'pm') { checkAndReport(name, preset, !rsCh2); }
       else dialog('已保存到主体预设', '已写入「' + name + '」。这个版本的酒馆可能需要刷新页面才能显示最新内容；刷新前酒馆里仍可能是旧内容。' + (res.err ? '（酒馆自带同步没成功，原因：' + res.err + '）' : ''), [{ text: '稍后' }, { text: '刷新页面', primary: true, fn: function () { P.location.reload(); } }]);
     } catch (e) { if (Sx) Sx.dirty = true; dialog('保存失败', String(e && e.message || e), [{ text: '好', primary: true }]); }
   }
