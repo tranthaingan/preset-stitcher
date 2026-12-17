@@ -672,7 +672,7 @@ function pstStart() {
     try {
       var preset = exportPreset();
       Sx.dirty = false;   /* 保存期间可以直接退出：保存在后台继续，存好会提示 */
-      toast('✓ 已保存，正在同步到酒馆…');
+      toast('✓ 已保存');
       var res = await overwritePreset(name, preset, false, true);
       var rsChanged = !!Sx.rsTouched;
       if (S === Sx) clearAiTags(); tgAfterSave(name, preset);
@@ -2255,15 +2255,13 @@ function pstStart() {
   }
   /* 保存时顶部显示一个转圈的「正在保存…」，保存完自动消失 */
   function savingBox() {
-    var el = h('div', { class: 'pst-saving' }, [h('i'), h('span', { text: '正在同步到酒馆…' })]);
-    try { ROOT.appendChild(el); } catch (e) {}
-    return function () { try { el.remove(); } catch (e) {} };
+    return function () {};   /* 不再显示转圈提示：看到「正在同步」会让人不敢退出，改成只在同步完成时提示 */
   }
   async function doSaveWrite(name, toTav, toLib) { var stop = savingBox(); try { await doSaveWrite0(name, toTav, toLib); } finally { stop(); } }
   async function doSaveWrite0(name, toTav, toLib) {
     S.main = name;
     var preset = exportPreset(), done = [];
-    if (toTav) toast('✓ 已保存，正在同步到酒馆…');
+    if (toTav) toast('✓ 已保存');
     if (toLib) {
       var lib = wLib().filter(function (x) { return x.name !== name; });
       lib.unshift({ name: name, t: Date.now(), raw: preset });
@@ -2397,7 +2395,7 @@ function pstStart() {
     try {
       var preset = exportPreset();
       Sx.dirty = false;
-      toast('✓ 已保存，正在同步到主体预设「' + name + '」…');
+      toast('✓ 已保存');
       var res = await overwritePreset(name, preset, false);
       if (S === Sx) clearAiTags(); tgAfterSave(name, preset);
       loadPresets().then(function (d) { DB = d; }).catch(function () {});
@@ -2420,7 +2418,7 @@ function pstStart() {
   async function doSave0(raw) {
     var name = String(raw || '').replace(/[\\/:*?"<>|]/g, '').trim();
     if (!name) { toast('名字不能为空'); return; }
-    toast('✓ 已保存，正在同步到酒馆…');
+    toast('✓ 已保存');
     try {
       var cur = await loadPresets();
       if (cur.all.indexOf(name) >= 0) { dialog('名字已存在', '「' + name + '」已经有一个预设了。为了不覆盖它，请换个名字再保存。', [{ text: '好', primary: true, fn: function () { setTimeout(saveFlow, 0); } }]); return; }
