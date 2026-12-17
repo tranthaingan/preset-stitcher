@@ -339,6 +339,7 @@ function pstStart() {
   '.pst-card.off .pst-top,.pst-card.off .pst-body{opacity:.55}.pst-card.unused{border-left-color:var(--dim)}' +
   '.pst-bdrag{position:relative;z-index:6;transition:none !important}.pst-gh.pst-bdrag{box-shadow:0 10px 26px rgba(0,0,0,.5)}.pst-gh .pst-hd{margin-left:-2px}' +
   '.pst-card.drag{z-index:4;box-shadow:0 10px 26px rgba(0,0,0,.5);position:relative;background:var(--card2)}' +
+  '@keyframes pstspin{to{transform:rotate(360deg)}}.pst-saving{position:absolute;left:50%;top:78px;transform:translateX(-50%);z-index:30;background:var(--card2);border:1px solid var(--bd2);border-radius:20px;padding:9px 18px;display:flex;align-items:center;gap:10px;font-size:14px;pointer-events:none;box-shadow:0 4px 18px rgba(0,0,0,.4)}.pst-saving i{width:16px;height:16px;border:2.5px solid var(--bd2);border-top-color:var(--ac);border-radius:50%;animation:pstspin .8s linear infinite}' +
   '.pst-card.flash,.pst-rc.flash{animation:pstflash 1.4s ease-out}@keyframes pstflash{0%{box-shadow:0 0 0 3px var(--ac)}100%{box-shadow:0 0 0 0 transparent}}' +
   '.pst-top{display:flex;align-items:center;gap:4px;padding:4px 5px 4px 0}' +
   '.pst-hd{width:26px;height:32px;touch-action:none;display:flex;align-items:center;justify-content:center;color:var(--dim);cursor:grab;flex:0 0 auto}' +
@@ -463,6 +464,8 @@ function pstStart() {
   }
   function closeLayers() { Array.prototype.forEach.call(ROOT.querySelectorAll('.pst-sheet,.pst-dlg,.pst-menu,.pst-full'), function (n) { n.remove(); }); }
   function toast(msg) {
+    /* 缝缝器已经退出（界面是隐藏的）时，提示改用酒馆自己的弹出提示，不然后台保存完了你也看不到 */
+    if (!ROOT.classList.contains('on')) { try { if (P.toastr) { P.toastr.success(msg, '预设缝缝器', { timeOut: 5000 }); return; } } catch (e) {} }
     var t = h('div', { class: 'pst-toast', text: msg }); ROOT.appendChild(t);
     setTimeout(function () { t.remove(); }, 1900);
   }
@@ -658,19 +661,24 @@ function pstStart() {
       await sleep(1000);
       r = await verifySync(name, preset);
     }
-    if (!r.bad) { toast('已保存，酒馆里已同步 ✓'); return; }
+    if (!r.bad) { toast('✓ 酒馆已同步完成'); return; }
+    if (!ROOT.classList.contains('on')) { try { if (P.toastr) { P.toastr.warning('酒馆里的预设没同步上，刷新页面后会按文件重新读取。', '预设缝缝器', { timeOut: 12000 }); return; } } catch (e) {} }
     dialog('酒馆里的顺序没同步上', '已经保存到「' + name + '」，但核对结果是：\n\n' + syncReport(r) + '\n\n刷新页面后酒馆会按文件重新读取。如果刷新后仍然不对，请把这个窗口截图发给我。',
       [{ text: '稍后' }, { text: '刷新页面', primary: true, fn: function () { P.location.reload(); } }]);
   }
-  async function doSaveCurrent() {
-    var name = S.main;
+  async function doSaveCurrent() { var stop = savingBox(); try { await doSaveCurrent0(); } finally { stop(); } }
+  async function doSaveCurrent0() {
+    var name = S.main, Sx = S;
     try {
       var preset = exportPreset();
+      Sx.dirty = false;   /* 保存期间可以直接退出：保存在后台继续，存好会提示 */
       var res = await overwritePreset(name, preset, false, true);
-      S.dirty = false; clearAiTags(); tgAfterSave(name, preset);
-      if (res.mode === 'pm') { toast('已保存，正在核对酒馆里是否同步…'); checkAndReport(name, preset, true); }
+      var rsChanged = !!Sx.rsTouched;
+      if (S === Sx) clearAiTags(); tgAfterSave(name, preset);
+      if (res.mode === 'pm' && rsChanged && res.isCur) { await sleep(300); try { var pmx = stCtx().getPresetManager('openai'), vx = pmx.findPreset(name); if (vx != null && pmx.selectPreset) pmx.selectPreset(vx); } catch (e) {} }
+      if (res.mode === 'pm') { toast('✓ 已保存。酒馆那边稍后自动同步，同步好了会再提示你'); checkAndReport(name, preset, true); }
       else dialog('保存成功', '已保存到「' + name + '」。这个版本的酒馆需要刷新页面，才会显示最新内容；不刷新的话，酒馆里还是旧内容，之后它自己保存时可能盖掉这次改动。' + (res.err ? '（酒馆自带同步没成功，原因：' + res.err + '）' : ''), [{ text: '稍后' }, { text: '刷新页面', primary: true, fn: function () { P.location.reload(); } }]);
-    } catch (e) { dialog('保存失败', String(e && e.message || e), [{ text: '好', primary: true }]); }
+    } catch (e) { Sx.dirty = true; dialog('保存失败', String(e && e.message || e), [{ text: '好', primary: true }]); }
   }
   function closeApp() {
     if (S && (S.dirty || subDirty())) {
@@ -1609,7 +1617,8 @@ function pstStart() {
     });
     if (S && S.rolePos === 'top') { body.appendChild(role); body.appendChild(ta); } else { body.appendChild(ta); body.appendChild(role); }
   }
-  async function doSaveSub(name, sw, done) {
+  async function doSaveSub(name, sw, done) { var stop = savingBox(); try { return await doSaveSub0(name, sw, done); } finally { stop(); } }
+  async function doSaveSub0(name, sw, done) {
     try {
       var res = await overwritePreset(name, sw.src);
       sw.dirty = false; DB.map[name] = clone(sw.src);
@@ -2234,7 +2243,14 @@ function pstStart() {
       } }
     ], box);
   }
-  async function doSaveWrite(name, toTav, toLib) {
+  /* 保存时顶部显示一个转圈的「正在保存…」，保存完自动消失 */
+  function savingBox() {
+    var el = h('div', { class: 'pst-saving' }, [h('i'), h('span', { text: '正在保存…' })]);
+    try { ROOT.appendChild(el); } catch (e) {}
+    return function () { try { el.remove(); } catch (e) {} };
+  }
+  async function doSaveWrite(name, toTav, toLib) { var stop = savingBox(); try { await doSaveWrite0(name, toTav, toLib); } finally { stop(); } }
+  async function doSaveWrite0(name, toTav, toLib) {
     S.main = name;
     var preset = exportPreset(), done = [];
     if (toLib) {
@@ -2364,16 +2380,18 @@ function pstStart() {
       } }
     ]);
   }
-  async function saveIntoMain() {
-    var name = S.main;
+  async function saveIntoMain() { var stop = savingBox(); try { await saveIntoMain0(); } finally { stop(); } }
+  async function saveIntoMain0() {
+    var name = S.main, Sx = S;
     try {
       var preset = exportPreset();
+      Sx.dirty = false;
       var res = await overwritePreset(name, preset, false);
-      S.dirty = false; clearAiTags(); tgAfterSave(name, preset);
+      if (S === Sx) clearAiTags(); tgAfterSave(name, preset);
       loadPresets().then(function (d) { DB = d; }).catch(function () {});
-      if (res.mode === 'pm') { toast('已保存到主体预设「' + name + '」，正在核对同步…'); checkAndReport(name, preset); }
+      if (res.mode === 'pm') { toast('✓ 已保存到主体预设「' + name + '」。酒馆那边稍后自动同步，同步好了会再提示你'); checkAndReport(name, preset); }
       else dialog('已保存到主体预设', '已写入「' + name + '」。这个版本的酒馆可能需要刷新页面才能显示最新内容；刷新前酒馆里仍可能是旧内容。' + (res.err ? '（酒馆自带同步没成功，原因：' + res.err + '）' : ''), [{ text: '稍后' }, { text: '刷新页面', primary: true, fn: function () { P.location.reload(); } }]);
-    } catch (e) { dialog('保存失败', String(e && e.message || e), [{ text: '好', primary: true }]); }
+    } catch (e) { if (Sx) Sx.dirty = true; dialog('保存失败', String(e && e.message || e), [{ text: '好', primary: true }]); }
   }
 
   /* ---------- 另存为新预设 ---------- */
@@ -2386,7 +2404,8 @@ function pstStart() {
       { text: '保存', primary: true, fn: function () { doSave(inp.value); } }
     ], inp);
   }
-  async function doSave(raw) {
+  async function doSave(raw) { var stop = savingBox(); try { await doSave0(raw); } finally { stop(); } }
+  async function doSave0(raw) {
     var name = String(raw || '').replace(/[\\/:*?"<>|]/g, '').trim();
     if (!name) { toast('名字不能为空'); return; }
     try {
@@ -2394,8 +2413,7 @@ function pstStart() {
       if (cur.all.indexOf(name) >= 0) { dialog('名字已存在', '「' + name + '」已经有一个预设了。为了不覆盖它，请换个名字再保存。', [{ text: '好', primary: true, fn: function () { setTimeout(saveFlow, 0); } }]); return; }
       var res = await saveNew(name, exportPreset());
       loadPresets().then(function (d) { DB = d; }).catch(function () {});
-      if (S.mode !== 'edit') S.dirty = false;
-      clearAiTags();
+      if (S) { if (S.mode !== 'edit') S.dirty = false; clearAiTags(); }
       if (res.mode === 'pm') toast('已另存为「' + res.name + '」，已出现在酒馆预设列表里（没有自动切换）');
       else dialog('已保存，但酒馆还不知道它', '预设已另存为「' + res.name + '」，文件是好的。酒馆自带的同步没成功（原因：' + (res.err || '未知') + '），所以它要刷新页面后才会出现在酒馆预设列表里。把这行原因截图发给我，我可以继续修。', [{ text: '稍后' }, { text: '刷新页面', primary: true, fn: function () { P.location.reload(); } }]);
     } catch (e) { dialog('保存失败', String(e && e.message || e), [{ text: '好', primary: true }]); }
@@ -3227,7 +3245,7 @@ function pstStart() {
     '操作单仍放在回复最后的 <ops>…</ops> 里，内容很长时也要保证 JSON 完整。'
   ].join('\n');
   var AI_SYS_RULES = '【两套规则，按需去读】你手上有两套规则，需要时用操作单读取，缝缝器会把全文发还给你：{"op":"read_rules","which":["write","stitch"],"why":""}。write = 写提示词规则：写或改任何条目的内容（rewrite、add 的 content）之前先读；stitch = 缝合规则：新增条目、把别处的条目放进预设、涉及变量的 set / get 登记、决定排放位置之前先读。只是移动、开关、重命名这类小操作，或者只是聊天回答，不用读。读规则的这一轮不要同时给改动操作；已经读过的规则不用重复读。没读过规则就给了写内容或新增条目的操作单，缝缝器会先拦下来，让你读完再重给。';
-  var AI_SYS_NOTALK = '【别只说不做】用户让你做事时，要做的操作必须在同一条回复里用 <ops> 给出来；不要只说「我会…」「我先…」就结束，那样程序会当成你说完了、什么都不会发生。需要先读资料，就用读取操作，读完会自动接着让你回答。\n【做事过程中少说话，少调用】做事的中间几轮（读资料、查规则、分批给操作单）没必要说话就不要说，不要寒暄、不要复述任务、不要预告下一步，直接给这一轮要用的 <ops>。要读的条目一次列全，不要一条一条分多轮读；能一次给全的操作单就一次给全，不要拆成好几轮。只有真的要问用户、或者全部做完时才说话，做完用一两句话讲结果。\n【发现问题就给解决方案，不要把球踢给用户】用户不会改提示词、正则，指望你解决。指出问题后，不要停在「问题是这样」，也不要问「你想怎么处理」「要不要我改」：直接在同一条回复里写出方案（用 3 到 5 行说清：根因是什么、准备改哪几处、先后顺序），再用 <ops> 把所有要改的一次给齐，用户只需要点「同意」。说明要短，不要长篇解释。涉及多处（正则、脚本、条目）要一起改，需要分几轮就在末尾写 <next/> 自动接着做，不要让用户点继续。只有方向确实有分歧、必须用户拍板时，才问，并且给出你推荐的选项。';
+  var AI_SYS_NOTALK = '【别只说不做】用户让你做事时，要做的操作必须在同一条回复里用 <ops> 给出来；不要只说「我会…」「我先…」就结束，那样程序会当成你说完了、什么都不会发生。需要先读资料，就用读取操作，读完会自动接着让你回答。\n【做事过程中少说话，少调用】做事的中间几轮（读资料、查规则、分批给操作单）没必要说话就不要说，不要寒暄、不要复述任务、不要预告下一步，直接给这一轮要用的 <ops>。要读的条目一次列全，不要一条一条分多轮读；能一次给全的操作单就一次给全，不要拆成好几轮。只有真的要问用户、或者全部做完时才说话，做完用一两句话讲结果。\n【发现问题就给解决方案，不要把球踢给用户】用户不会改提示词、正则，指望你解决。指出问题后，不要停在「问题是这样」，也不要问「你想怎么处理」「要不要我改」：直接在同一条回复里写出方案（用 3 到 5 行说清：根因是什么、准备改哪几处、先后顺序），再用 <ops> 把所有要改的一次给齐，用户只需要点「同意」。说明要短，不要长篇解释。涉及多处（正则、脚本、条目）要一起改，需要分几轮就在末尾写 <next/> 自动接着做，不要让用户点继续。只有方向确实有分歧、必须用户拍板时，才问，并且给出你推荐的选项。\n【写正则、写脚本不用查知识库】这是你本来就会的，直接写；不要为这个调用 search_kb。写完要自己核对：把正则的查找表达式对着读到的正文逐字对一遍，确实能匹配上才说匹配；对不上就如实说「没匹配上」并改。正则的其它设置（作用于用户输入还是 AI 输出 placement、最小/最大深度 minDepth/maxDepth、只改显示 markdownOnly、只改发给模型的内容 promptOnly 等）你也都可以用 edit_regex 一起改。\n【你的能力范围】你不是只会改提示词。你本来就会：写正则（查找表达式、替换内容、修剪、作用范围、深度）、写酒馆助手的 JavaScript 脚本、写 HTML/CSS 状态栏和前端页面、写和改预设条目提示词、做变量和宏、分析聊天正文和思考过程、排查标签和冲突。这些都是你自己的本事，不用等用户教、不用先查资料，直接做；只有「这个预设自己的内容」（条目、正文）才需要先读。不要说「我不太懂」「我没有这个能力」，除非真的做不到，并且要说明具体卡在哪一步。';
   var AI_SYS_LOOP = '【连续干活】你可以像代理一样分多轮把一个大任务做完，不用等用户说「继续」。如果这一轮做完后任务还有没做完的部分（比如操作单太长、先给了前一批，或者还要接着写正则、改世界书相关条目等），就在回复的最末尾单独写一行 <next/>：缝缝器执行完这一轮的操作后，会自动叫你接着做下一轮。任务全部做完、需要问用户问题、或者在等用户做决定时，不要写 <next/>。每一轮都要有实际进展，不要空转。说了「我先去读 / 我接着改 / 再给你重写」这类话，就必须在同一条回复里把操作单（<ops>）给出来，或者在末尾写 <next/>，不能只说不做就结束这一轮。';
   var AI_SYS_COPY = [
     '【改写条目 = 直接改原条目】rewrite 直接改写原条目，不建副本、不改条目名、不加编号；用户可以点条目上的「↶ 原版」切回改动前。正则和脚本仍按副本规则。',
@@ -5916,7 +5934,9 @@ var PST_STITCH_JUDGE = [
         if (pre.reads.length) notes.push((AI.stitch ? '📖 已读取（缝合中自动放行）：' : '📖 已读取（在你勾选的读取范围内，自动放行）：') + pre.reads.map(aiNm).join('、'));
         if (pre.rsReads && pre.rsReads.length) notes.push('📖 小嘎巴读取了全文：' + pre.rsReads.join('、'));
         if (pre.wbReads && pre.wbReads.length) notes.push('📖 已读取世界书条目（在你勾选的读取范围内，自动放行）：' + pre.wbReads.join('、'));
-        if (pre.kws.length && AI.kbDone) { notes.push('📚 知识库这一轮已经查过了，不再重复检索，直接按手头的资料来。'); }
+        var lastU = (AI.msgs.filter(function (x) { return x.role === 'user' && !x.hidden; }).slice(-1)[0] || {}).text || '';
+        if (pre.kws.length && !AI.kbDone && /正则|脚本|regex|script/i.test(lastU) && !/提示词|条目|变量|缝合规则/.test(lastU)) { AI.kbDone = true; notes.push('📚 写正则、脚本不用查知识库，直接做。'); }
+        else if (pre.kws.length && AI.kbDone) { notes.push('📚 知识库这一轮已经查过了，不再重复检索，直接按手头的资料来。'); }
         else if (pre.kws.length) {
           AI.kbDone = true;
           var recent = AI.msgs.filter(function (x) { return x.role === 'user' && !x.hidden; }).slice(-3).map(function (x) { return x.text; }).join('\n'), kbr = null;
@@ -6000,7 +6020,25 @@ var PST_STITCH_JUDGE = [
       return t.length > 12000 ? t.slice(0, 12000) + '\n…（太长，后面截掉了）' : t;
     } catch (e) { return '（读取渲染结果失败）'; }
   }
-  function aiFloorText() {
+  /* 程序自己核对：每个预设正则的查找表达式，在用户勾选的楼层正文里到底能不能匹配上（不靠 AI 估计） */
+  function aiRxCheck() {
+    try {
+      var ids = aiFloorIds().concat((AI.floorOnce || []).filter(function (n) { return aiFloorIds().indexOf(n) < 0; })), list = aiChat().list, off = aiFloorOffset(list.length);
+      ids = ids.slice().sort(function (a, b) { return a - b; }).filter(function (i) { return list[i]; });
+      if (!ids.length || !S || !S.regex || !S.regex.length) return '';
+      var rows = [];
+      S.regex.forEach(function (r, ri) {
+        var src = String(r.findRegex || ''), m = /^\/([\s\S]*)\/([a-z]*)$/.exec(src), re;
+        try { re = m ? new RegExp(m[1], m[2].indexOf('g') >= 0 ? m[2] : m[2] + 'g') : new RegExp(src, 'g'); } catch (e) { rows.push('R' + (ri + 1) + '「' + (r.scriptName || '') + '」：查找表达式写错了，浏览器不认（' + e.message + '）'); return; }
+        if (!src) return;
+        var res = ids.map(function (i) { var t = String((list[i] || {}).mes || ''); re.lastIndex = 0; var n = (t.match(re) || []).length; return '#' + (i + off) + (n ? ' 匹配 ' + n + ' 处' : ' 没匹配上'); });
+        rows.push('R' + (ri + 1) + '「' + (r.scriptName || '未命名') + '」' + (r.disabled ? '（已关闭）' : '') + '：' + res.join('；'));
+      });
+      return rows.length ? '\n\n【程序核对：预设正则的查找表达式 vs 勾选楼层的原始正文（程序真的跑了一遍，以这个为准，不要凭感觉说「匹配」）】\n' + rows.join('\n') : '';
+    } catch (e) { return ''; }
+  }
+  function aiFloorText() { var t = aiFloorText0(); return t ? t + aiRxCheck() : t; }
+  function aiFloorText0() {
     var ids = aiFloorIds().concat((AI.floorOnce || []).filter(function (n) { return aiFloorIds().indexOf(n) < 0; })), list = aiChat().list;   /* 读取范围勾的 + 这次任务单独勾的 */
     var off = aiFloorOffset(list.length), withHtml = !!(AI.floorHtml || (AI.floorOnce && AI.floorOnce.html !== false));
     var parts = ids.slice().sort(function (a, b) { return a - b; }).filter(function (i) { return list[i]; }).map(function (i) {
