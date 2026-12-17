@@ -1114,7 +1114,7 @@ function pstStart() {
     }
     var top = h('div', { class: 'pst-top' }, [hd, nw]);
     if (!unused) {
-      if (S.mode === 'stitch') top.appendChild(h('button', { class: 'pst-ib', text: '🧵', title: '从别的预设缝一条到这条下面', onclick: function () { openSheet(it); } }));
+      if (S.mode === 'stitch') top.appendChild(h('button', { class: 'pst-ib', text: '🧵', title: '从别的预设缝一条到这条下面', onclick: function () { if (SHEET_PICK && SHEET_PICK.sheet && SHEET_PICK.sheet.isConnected) SHEET_PICK.go(it); else openSheet(it); } }));
       else if ((S.mode === 'write' || S.mode === 'edit') && shUI()[S.mode]) {
         if (locked) top.appendChild(h('button', { class: 'pst-ib', style: 'visibility:hidden', text: '🚫' }));
         else {
@@ -1675,6 +1675,22 @@ function pstStart() {
   }
 
   /* ---------- 缝：次体预设 / 世界书 → 词条（点框选中，点 ∨ 展开看内容/改内容） ---------- */
+  var SHEET_PICK = null;   /* 缝词条的窗口开着、并且已经在选条目时：点主体预设条目上的 🧵，就直接把勾选的缝到那条下面 */
+  /* 一行可展开的使用说明：平时只占一行，不挡条目 */
+  function stitchNote(anchorName, isSub) {
+    var lines = ['· 勾选要缝的条目，然后：',
+      '· 点下面「确定缝入」：缝到你最初点 🧵 的那条下面（「' + anchorName + '」）。',
+      '· 点上半屏主体预设里某一条的 🧵：缝到那一条下面（先把窗口往下拖矮，露出主体预设）。',
+      '· 点「AI推荐缝合」：交给小嘎巴按缝合规则判断放哪。',
+      isSub ? '· 点条目右边的 ∨ 可展开查看、修改内容；改完点右上角「保存」才会写回这个预设。' : '· 点条目右边的 ∨ 可展开查看、修改内容（只用于这次缝入，不会改世界书）。',
+      '· 按住最上面的横条上下拖，可以调窗口高度。'];
+    var open = false, det = h('div', { style: 'display:none;white-space:pre-line;margin-top:4px', text: lines.join('\n') });
+    var head = h('div', { style: 'cursor:pointer;display:flex;gap:6px;align-items:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis', text: '' });
+    function paint() { head.textContent = (open ? '▴ ' : '▾ ') + '使用说明（点开看）'; det.style.display = open ? 'block' : 'none'; }
+    head.onclick = function () { open = !open; paint(); };
+    paint();
+    return h('div', { class: 'pst-pn', style: 'padding-bottom:6px;flex:none' }, [head, det]);
+  }
   function openSheet(anchor) {
     var ui = mkSheet(), pan = ui.pan, sheet = ui.sheet, header = ui.header;
     showLevel1();
@@ -1685,6 +1701,7 @@ function pstStart() {
         onclick: function () { if (toMode === 'wb') wbLevel1(); else showLevel1(); } });
     }
     function wbLevel1(force) {
+      SHEET_PICK = null;
       pan.innerHTML = '';
       var st = wbState(), names = [];
       var list = h('div', { class: 'pst-pl' });
@@ -1746,7 +1763,7 @@ function pstStart() {
       pan.innerHTML = '';
       var list = h('div', { class: 'pst-pl' });
       var inp = h('input', { class: 'pst-in', placeholder: '搜条目名（只搜标题）', style: 'margin:0 12px 8px;flex:0 0 auto;width:auto', oninput: draw });
-      var note = h('div', { class: 'pst-pn', style: 'white-space:pre-line;padding-bottom:6px;flex:none', text: '选好点「确定」，缝到「' + anchorName + '」下面。\n按住上面的横条上下拖，可以调窗口高度。' });
+      var note = stitchNote(anchorName, false);
       var okBtn = h('button', { class: 'pst-pb dis', text: '确定', onclick: confirmIt });
       var clrBtn = h('button', { class: 'pst-gb', text: '清空选择', onclick: function () { picked = {}; draw(); } });
       var aiB = h('button', { class: 'pst-gb ai', text: 'AI推荐缝合', onclick: function () {
@@ -1754,6 +1771,7 @@ function pstStart() {
         if (!sel.length) { toast('先勾选要缝的条目'); return; }
         if (!aiReady()) return; sheet.remove(); aiStitchStart(anchor, sel, sel.map(function (p) { return isSubShield('wb:' + name, p); }));
       } });
+      SHEET_PICK = { sheet: sheet, go: function (a2) { var sel2 = work.filter(function (p, i) { return picked[i]; }); if (!sel2.length) { toast('先在下面勾选要缝的条目'); return; } sheet.remove(); stitchMany(a2, sel2, sel2.map(function (p) { return isSubShield('wb:' + name, p); })); } };
       pan.appendChild(header(name, wbLevel1)); pan.appendChild(inp); pan.appendChild(note); pan.appendChild(list);
       pan.appendChild(h('div', { class: 'pst-cbar' }, [clrBtn, aiB, okBtn]));
       function count() { var n = 0; for (var k in picked) if (picked[k]) n++; return n; }
@@ -1797,6 +1815,7 @@ function pstStart() {
       draw();
     }
     function showLevel1() {
+      SHEET_PICK = null;
       pan.innerHTML = '';
       var list = h('div', { class: 'pst-pl' });
       var inp = h('input', { class: 'pst-in', placeholder: '输入预设名或词条名关键词', style: 'margin:0 12px 8px;flex:0 0 auto;width:auto', oninput: draw });
@@ -1824,7 +1843,7 @@ function pstStart() {
       var picked = {}, openI = {};
       var list = h('div', { class: 'pst-pl' });
       var inp = h('input', { class: 'pst-in', placeholder: '搜词条名（只搜标题）', style: 'margin:0 12px 8px;flex:0 0 auto;width:auto', oninput: draw, value: '' });
-      var note = h('div', { class: 'pst-pn', style: 'white-space:pre-line;padding-bottom:6px;flex:none', text: '选好点「确定」，缝到「' + anchorName + '」下面。\n按住上面的横条上下拖，可以调窗口高度。' });
+      var note = stitchNote(anchorName, true);
       var saveBtn = h('button', { class: 'pst-pb dis', text: '保存', onclick: function () {
         if (!sw.dirty) return;
         dialog('保存对「' + name + '」的修改？', '会把你改过的词条内容写回这个次体预设，覆盖它原来的内容。', [{ text: '取消' }, { text: '保存', primary: true, fn: function () { doSaveSub(name, sw, refreshSave); } }]);
@@ -1846,6 +1865,7 @@ function pstStart() {
           sheet.remove(); aiStitchStart(anchor, sel, sel.map(function (p) { return isSubShield(name, p); }), pickPosHints(ents, idx));
         });
       } });
+      SHEET_PICK = { sheet: sheet, go: function (a2) { var sel2 = ents.filter(function (p, i) { return picked[i]; }); if (!sel2.length) { toast('先在下面勾选要缝的词条'); return; } sheet.remove(); stitchMany(a2, sel2, sel2.map(function (p) { return isSubShield(name, p); })); } };
       var bar = h('div', { class: 'pst-cbar' }, [askB, clrBtn, aiB, okBtn]);
       pan.appendChild(header(name, showLevel1, saveBtn)); pan.appendChild(inp); pan.appendChild(note); pan.appendChild(list); pan.appendChild(bar);
       refreshSave();
