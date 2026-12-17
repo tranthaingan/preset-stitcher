@@ -661,7 +661,7 @@ function pstStart() {
       await sleep(1000);
       r = await verifySync(name, preset);
     }
-    if (!r.bad) { toast('✓ 酒馆已同步完成'); return; }
+    if (!r.bad) { toast('✓ 已同步到酒馆'); return; }
     if (!ROOT.classList.contains('on')) { try { if (P.toastr) { P.toastr.warning('酒馆里的预设没同步上，刷新页面后会按文件重新读取。', '预设缝缝器', { timeOut: 12000 }); return; } } catch (e) {} }
     dialog('酒馆里的顺序没同步上', '已经保存到「' + name + '」，但核对结果是：\n\n' + syncReport(r) + '\n\n刷新页面后酒馆会按文件重新读取。如果刷新后仍然不对，请把这个窗口截图发给我。',
       [{ text: '稍后' }, { text: '刷新页面', primary: true, fn: function () { P.location.reload(); } }]);
@@ -672,13 +672,14 @@ function pstStart() {
     try {
       var preset = exportPreset();
       Sx.dirty = false;   /* 保存期间可以直接退出：保存在后台继续，存好会提示 */
+      toast('✓ 已保存，正在同步到酒馆…');
       var res = await overwritePreset(name, preset, false, true);
       var rsChanged = !!Sx.rsTouched;
       if (S === Sx) clearAiTags(); tgAfterSave(name, preset);
       if (res.mode === 'pm' && rsChanged && res.isCur) { await sleep(300); try { var pmx = stCtx().getPresetManager('openai'), vx = pmx.findPreset(name); if (vx != null && pmx.selectPreset) pmx.selectPreset(vx); } catch (e) {} }
-      if (res.mode === 'pm') { toast('✓ 已保存。酒馆那边稍后自动同步，同步好了会再提示你'); checkAndReport(name, preset, true); }
+      if (res.mode === 'pm') checkAndReport(name, preset, true);
       else dialog('保存成功', '已保存到「' + name + '」。这个版本的酒馆需要刷新页面，才会显示最新内容；不刷新的话，酒馆里还是旧内容，之后它自己保存时可能盖掉这次改动。' + (res.err ? '（酒馆自带同步没成功，原因：' + res.err + '）' : ''), [{ text: '稍后' }, { text: '刷新页面', primary: true, fn: function () { P.location.reload(); } }]);
-    } catch (e) { Sx.dirty = true; dialog('保存失败', String(e && e.message || e), [{ text: '好', primary: true }]); }
+    } catch (e) { Sx.dirty = true; if (!ROOT.classList.contains('on')) { try { P.toastr.error(String(e && e.message || e), '预设缝缝器：保存失败，改动没存上', { timeOut: 15000 }); } catch (x) {} } dialog('保存失败', String(e && e.message || e), [{ text: '好', primary: true }]); }
   }
   function closeApp() {
     if (S && (S.dirty || subDirty())) {
@@ -2079,12 +2080,21 @@ function pstStart() {
       if (await inTavernList(name, pm)) {
         /* 不自动切换：如果下拉框显示成了新预设，只悄悄把显示改回原来的。
            不能调用酒馆的“选择预设”，那会重新加载当前预设，弹出“请刷新聊天，正则才会生效” */
-        try {
-          var sel = D.getElementById('settings_preset_openai');
-          if (sel && before && sel.selectedOptions && sel.selectedOptions[0] && String(sel.selectedOptions[0].textContent).trim() !== before) {
-            for (var i = 0; i < sel.options.length; i++) if (String(sel.options[i].textContent).trim() === before) { sel.selectedIndex = i; break; }
-          }
-        } catch (e) {}
+        var back = function () {
+          try {
+            var sel = D.getElementById('settings_preset_openai');
+            if (before && sel && sel.options) {
+              var now = sel.selectedOptions && sel.selectedOptions[0] ? String(sel.selectedOptions[0].textContent).trim() : '';
+              if (now !== before) for (var i = 0; i < sel.options.length; i++) if (String(sel.options[i].textContent).trim() === before) { sel.selectedIndex = i; break; }
+            }
+            /* 酒馆自己记着「当前用的预设名」，只改下拉框不够，这个也要改回来，不然退出再进来就变成新预设了 */
+            if (before && c && c.chatCompletionSettings && c.chatCompletionSettings.preset_settings_openai && c.chatCompletionSettings.preset_settings_openai !== before) {
+              c.chatCompletionSettings.preset_settings_openai = before;
+              if (typeof c.saveSettingsDebounced === 'function') c.saveSettingsDebounced();
+            }
+          } catch (e) {}
+        };
+        back(); setTimeout(back, 600); setTimeout(back, 1800);
         return { mode: 'pm', name: name };
       }
       err = err || '酒馆自带的保存执行了，但列表里没出现';
@@ -2245,7 +2255,7 @@ function pstStart() {
   }
   /* 保存时顶部显示一个转圈的「正在保存…」，保存完自动消失 */
   function savingBox() {
-    var el = h('div', { class: 'pst-saving' }, [h('i'), h('span', { text: '正在保存…' })]);
+    var el = h('div', { class: 'pst-saving' }, [h('i'), h('span', { text: '正在同步到酒馆…' })]);
     try { ROOT.appendChild(el); } catch (e) {}
     return function () { try { el.remove(); } catch (e) {} };
   }
@@ -2253,6 +2263,7 @@ function pstStart() {
   async function doSaveWrite0(name, toTav, toLib) {
     S.main = name;
     var preset = exportPreset(), done = [];
+    if (toTav) toast('✓ 已保存，正在同步到酒馆…');
     if (toLib) {
       var lib = wLib().filter(function (x) { return x.name !== name; });
       lib.unshift({ name: name, t: Date.now(), raw: preset });
@@ -2274,8 +2285,8 @@ function pstStart() {
         loadPresets().then(function (d) { DB = d; }).catch(function () {});
       } catch (e) { toast('保存到酒馆失败：' + (e && e.message || e)); }
     }
-    if (done.length) { S.dirty = false; clearAiTags(); wSaveDraft(true); toast('已保存到：' + done.join('、')); }
-    buildView(); updateUndo();
+    if (done.length) { if (S) { S.dirty = false; clearAiTags(); wSaveDraft(true); } toast('✓ 已同步到：' + done.join('、')); }
+    if (S) { buildView(); updateUndo(); }
   }
   function wSwitchTo(raw, name) {
     function go() { closeLayers(); startWriteFrom(raw, name); wSaveDraft(true); toast('已切换到「' + name + '」'); }
@@ -2386,10 +2397,11 @@ function pstStart() {
     try {
       var preset = exportPreset();
       Sx.dirty = false;
+      toast('✓ 已保存，正在同步到主体预设「' + name + '」…');
       var res = await overwritePreset(name, preset, false);
       if (S === Sx) clearAiTags(); tgAfterSave(name, preset);
       loadPresets().then(function (d) { DB = d; }).catch(function () {});
-      if (res.mode === 'pm') { toast('✓ 已保存到主体预设「' + name + '」。酒馆那边稍后自动同步，同步好了会再提示你'); checkAndReport(name, preset); }
+      if (res.mode === 'pm') { checkAndReport(name, preset); }
       else dialog('已保存到主体预设', '已写入「' + name + '」。这个版本的酒馆可能需要刷新页面才能显示最新内容；刷新前酒馆里仍可能是旧内容。' + (res.err ? '（酒馆自带同步没成功，原因：' + res.err + '）' : ''), [{ text: '稍后' }, { text: '刷新页面', primary: true, fn: function () { P.location.reload(); } }]);
     } catch (e) { if (Sx) Sx.dirty = true; dialog('保存失败', String(e && e.message || e), [{ text: '好', primary: true }]); }
   }
@@ -2408,13 +2420,14 @@ function pstStart() {
   async function doSave0(raw) {
     var name = String(raw || '').replace(/[\\/:*?"<>|]/g, '').trim();
     if (!name) { toast('名字不能为空'); return; }
+    toast('✓ 已保存，正在同步到酒馆…');
     try {
       var cur = await loadPresets();
       if (cur.all.indexOf(name) >= 0) { dialog('名字已存在', '「' + name + '」已经有一个预设了。为了不覆盖它，请换个名字再保存。', [{ text: '好', primary: true, fn: function () { setTimeout(saveFlow, 0); } }]); return; }
       var res = await saveNew(name, exportPreset());
       loadPresets().then(function (d) { DB = d; }).catch(function () {});
       if (S) { if (S.mode !== 'edit') S.dirty = false; clearAiTags(); }
-      if (res.mode === 'pm') toast('已另存为「' + res.name + '」，已出现在酒馆预设列表里（没有自动切换）');
+      if (res.mode === 'pm') toast('✓ 已同步到酒馆：另存为「' + res.name + '」，已出现在预设列表里（没有自动切换）');
       else dialog('已保存，但酒馆还不知道它', '预设已另存为「' + res.name + '」，文件是好的。酒馆自带的同步没成功（原因：' + (res.err || '未知') + '），所以它要刷新页面后才会出现在酒馆预设列表里。把这行原因截图发给我，我可以继续修。', [{ text: '稍后' }, { text: '刷新页面', primary: true, fn: function () { P.location.reload(); } }]);
     } catch (e) { dialog('保存失败', String(e && e.message || e), [{ text: '好', primary: true }]); }
   }
