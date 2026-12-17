@@ -1746,7 +1746,7 @@ function pstStart() {
       pan.innerHTML = '';
       var list = h('div', { class: 'pst-pl' });
       var inp = h('input', { class: 'pst-in', placeholder: '搜条目名（只搜标题）', style: 'margin:0 12px 8px;flex:0 0 auto;width:auto', oninput: draw });
-      var note = h('div', { class: 'pst-pn', text: '共 ' + work.length + ' 个条目，可单选也可多选。点右边的 ∨ 展开查看、修改内容（改动只用于这次缝入，不会改动世界书本身）。选好点「确定」，会按原来的顺序缝到「' + anchorName + '」下面。' });
+      var note = h('div', { class: 'pst-pn', style: 'white-space:pre-line;padding-bottom:6px;flex:none', text: '选好点「确定」，缝到「' + anchorName + '」下面。\n按住上面的横条上下拖，可以调窗口高度。' });
       var okBtn = h('button', { class: 'pst-pb dis', text: '确定', onclick: confirmIt });
       var clrBtn = h('button', { class: 'pst-gb', text: '清空选择', onclick: function () { picked = {}; draw(); } });
       var aiB = h('button', { class: 'pst-gb ai', text: 'AI推荐缝合', onclick: function () {
@@ -1824,7 +1824,7 @@ function pstStart() {
       var picked = {}, openI = {};
       var list = h('div', { class: 'pst-pl' });
       var inp = h('input', { class: 'pst-in', placeholder: '搜词条名（只搜标题）', style: 'margin:0 12px 8px;flex:0 0 auto;width:auto', oninput: draw, value: '' });
-      var note = h('div', { class: 'pst-pn', text: '共 ' + ents.length + ' 个词条，可单选也可多选。点右边的 ∨ 展开查看、修改内容；改完点右上角「保存」才会写回「' + name + '」（不保存的话，这次缝入用的也是改后的内容）。选好点「确定」，会按原来的顺序缝到「' + anchorName + '」下面。' });
+      var note = h('div', { class: 'pst-pn', style: 'white-space:pre-line;padding-bottom:6px;flex:none', text: '选好点「确定」，缝到「' + anchorName + '」下面。\n按住上面的横条上下拖，可以调窗口高度。' });
       var saveBtn = h('button', { class: 'pst-pb dis', text: '保存', onclick: function () {
         if (!sw.dirty) return;
         dialog('保存对「' + name + '」的修改？', '会把你改过的词条内容写回这个次体预设，覆盖它原来的内容。', [{ text: '取消' }, { text: '保存', primary: true, fn: function () { doSaveSub(name, sw, refreshSave); } }]);
