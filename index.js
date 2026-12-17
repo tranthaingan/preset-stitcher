@@ -1685,6 +1685,7 @@ function pstStart() {
       '',
       '提示：',
       '· 点条目右边的 ∨ 可展开查看、修改内容，改动只用于这次缝入，不会改动原来的预设或世界书。',
+      '· 用方式 ② 缝完后窗口不会关，勾选会清空，可以接着勾下一批、缝到别处；缝完点右上角 ❌ 关闭。',
       '· 按住最上面的横条上下拖，可以调窗口高度。',
       '· 🚫 屏蔽按钮：让 AI 只能看到条目的标题。'].join('\n');
     return h('button', { class: 'pst-gb', style: 'height:36px;padding:0 14px;white-space:nowrap;flex:none', text: '说明', onclick: function () {
@@ -1770,7 +1771,7 @@ function pstStart() {
         if (!sel.length) { toast('先勾选要缝的条目'); return; }
         if (!aiReady()) return; sheet.remove(); aiStitchStart(anchor, sel, sel.map(function (p) { return isSubShield('wb:' + name, p); }));
       } });
-      SHEET_PICK = { sheet: sheet, go: function (a2) { var sel2 = work.filter(function (p, i) { return picked[i]; }); if (!sel2.length) { toast('先在下面勾选要缝的条目'); return; } sheet.remove(); stitchMany(a2, sel2, sel2.map(function (p) { return isSubShield('wb:' + name, p); })); } };
+      SHEET_PICK = { sheet: sheet, go: function (a2) { var sel2 = work.filter(function (p, i) { return picked[i]; }); if (!sel2.length) { toast('先在下面勾选要缝的条目'); return; } stitchMany(a2, sel2, sel2.map(function (p) { return isSubShield('wb:' + name, p); })); picked = {}; draw(); } };
       pan.appendChild(header(name, wbLevel1, stitchHelpBtn(anchorName))); pan.appendChild(inp); pan.appendChild(list);
       pan.appendChild(h('div', { class: 'pst-cbar' }, [clrBtn, aiB, okBtn]));
       function count() { var n = 0; for (var k in picked) if (picked[k]) n++; return n; }
@@ -1863,7 +1864,7 @@ function pstStart() {
           sheet.remove(); aiStitchStart(anchor, sel, sel.map(function (p) { return isSubShield(name, p); }), pickPosHints(ents, idx));
         });
       } });
-      SHEET_PICK = { sheet: sheet, go: function (a2) { var sel2 = ents.filter(function (p, i) { return picked[i]; }); if (!sel2.length) { toast('先在下面勾选要缝的词条'); return; } sheet.remove(); stitchMany(a2, sel2, sel2.map(function (p) { return isSubShield(name, p); })); } };
+      SHEET_PICK = { sheet: sheet, go: function (a2) { var sel2 = ents.filter(function (p, i) { return picked[i]; }); if (!sel2.length) { toast('先在下面勾选要缝的词条'); return; } stitchMany(a2, sel2, sel2.map(function (p) { return isSubShield(name, p); })); picked = {}; draw(); } };
       var bar = h('div', { class: 'pst-cbar' }, [askB, clrBtn, aiB, okBtn]);
       pan.appendChild(header(name, showLevel1, stitchHelpBtn(anchorName))); pan.appendChild(inp); pan.appendChild(list); pan.appendChild(bar);
       refreshSave();
