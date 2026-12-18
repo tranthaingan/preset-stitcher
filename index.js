@@ -564,6 +564,8 @@ function pstStart() {
     return true;
   }
   async function overwritePreset(name, preset, force, liveOnly) {
+    /* 先把缝缝器自己的那份缓存更新成刚存的内容：存完马上退出再进来，读到的就是新的（不用等酒馆同步） */
+    try { if (DB && DB.map && preset) DB.map[name] = clone(preset); } catch (e) {}
     var c = stCtx(), pm = null, mode = '', err = '';
     try { pm = c && c.getPresetManager && c.getPresetManager('openai'); } catch (e) {}
     var isCur = curLoadedName() === name;
@@ -3261,7 +3263,7 @@ function pstStart() {
     '操作单仍放在回复最后的 <ops>…</ops> 里，内容很长时也要保证 JSON 完整。'
   ].join('\n');
   var AI_SYS_RULES = '【两套规则，按需去读】你手上有两套规则，需要时用操作单读取，缝缝器会把全文发还给你：{"op":"read_rules","which":["write","stitch"],"why":""}。write = 写提示词规则：写或改任何条目的内容（rewrite、add 的 content）之前先读；stitch = 缝合规则：新增条目、把别处的条目放进预设、涉及变量的 set / get 登记、决定排放位置之前先读。只是移动、开关、重命名这类小操作，或者只是聊天回答，不用读。读规则的这一轮不要同时给改动操作；已经读过的规则不用重复读。没读过规则就给了写内容或新增条目的操作单，缝缝器会先拦下来，让你读完再重给。';
-  var AI_SYS_NOTALK = '【别只说不做】用户让你做事时，要做的操作必须在同一条回复里用 <ops> 给出来；不要只说「我会…」「我先…」就结束，那样程序会当成你说完了、什么都不会发生。需要先读资料，就用读取操作，读完会自动接着让你回答。\n【做事过程中少说话，少调用】做事的中间几轮（读资料、查规则、分批给操作单）没必要说话就不要说，不要寒暄、不要复述任务、不要预告下一步，直接给这一轮要用的 <ops>。要读的条目一次列全，不要一条一条分多轮读；能一次给全的操作单就一次给全，不要拆成好几轮。只有真的要问用户、或者全部做完时才说话，做完用一两句话讲结果。\n【发现问题就给解决方案，不要把球踢给用户】用户不会改提示词、正则，指望你解决。指出问题后，不要停在「问题是这样」，也不要问「你想怎么处理」「要不要我改」：直接在同一条回复里写出方案（用 3 到 5 行说清：根因是什么、准备改哪几处、先后顺序），再用 <ops> 把所有要改的一次给齐，用户只需要点「同意」。说明要短，不要长篇解释。涉及多处（正则、脚本、条目）要一起改，需要分几轮就在末尾写 <next/> 自动接着做，不要让用户点继续。只有方向确实有分歧、必须用户拍板时，才问，并且给出你推荐的选项。\n【写正则、写脚本不用查知识库】这是你本来就会的，直接写；不要为这个调用 search_kb。写完要自己核对：把正则的查找表达式对着读到的正文逐字对一遍，确实能匹配上才说匹配；对不上就如实说「没匹配上」并改。正则的其它设置（作用于用户输入还是 AI 输出 placement、最小/最大深度 minDepth/maxDepth、只改显示 markdownOnly、只改发给模型的内容 promptOnly 等）你也都可以用 edit_regex 一起改。\n【你的能力范围】你不是只会改提示词。你本来就会：写正则（查找表达式、替换内容、修剪、作用范围、深度）、写酒馆助手的 JavaScript 脚本、写 HTML/CSS 状态栏和前端页面、写和改预设条目提示词、做变量和宏、分析聊天正文和思考过程、排查标签和冲突。这些都是你自己的本事，不用等用户教、不用先查资料，直接做；只有「这个预设自己的内容」（条目、正文）才需要先读。不要说「我不太懂」「我没有这个能力」，除非真的做不到，并且要说明具体卡在哪一步。';
+  var AI_SYS_NOTALK = '【别只说不做】用户让你做事时，要做的操作必须在同一条回复里用 <ops> 给出来；不要只说「我会…」「我先…」就结束，那样程序会当成你说完了、什么都不会发生。需要先读资料，就用读取操作，读完会自动接着让你回答。\n【做事过程中少说话，少调用】做事的中间几轮（读资料、查规则、分批给操作单）没必要说话就不要说，不要寒暄、不要复述任务、不要预告下一步，直接给这一轮要用的 <ops>。要读的条目一次列全，不要一条一条分多轮读；能一次给全的操作单就一次给全，不要拆成好几轮。只有真的要问用户、或者全部做完时才说话，做完用一两句话讲结果。\n【发现问题就给解决方案，不要把球踢给用户】用户不会改提示词、正则，指望你解决。指出问题后，不要停在「问题是这样」，也不要问「你想怎么处理」「要不要我改」：直接在同一条回复里写出方案（用 3 到 5 行说清：根因是什么、准备改哪几处、先后顺序），再用 <ops> 把所有要改的一次给齐，用户只需要点「同意」。说明要短，不要长篇解释。涉及多处（正则、脚本、条目）要一起改，需要分几轮就在末尾写 <next/> 自动接着做，不要让用户点继续。只有方向确实有分歧、必须用户拍板时，才问，并且给出你推荐的选项。\n【排查问题要查全，还要补一条预防】用户让你排查某个问题（出现了不该出现的内容、格式乱、人设跑偏等）时，按这个顺序查，别只看一处：①看用户选的楼层正文和思考过程，找出问题具体长什么样；②对照预设里和这件事相关的条目（尤其思维链、思考过程、格式、状态栏、人设、文风类），看是哪条导致或没拦住；③世界书可能有相关条目触发的，也要查；④预设和世界书里的正则、脚本也可能是原因。查完要把该开关的条目、该改的内容、该改的正则一起给成操作单。最后一定要想一步：是否应该在预设里新增一条提示词，专门限制这种问题以后再出现（比如明确写出禁止的写法和正确写法，放进相关条目附近或思维链检查里）。需要就直接把这条新增条目也放进同一份操作单（用 add 新增，写好内容和位置），并在说明里用一句话讲清它是干什么的；确实不需要就说一句理由。不要只关掉几个条目就收工。\n【写正则、写脚本不用查知识库】这是你本来就会的，直接写；不要为这个调用 search_kb。写完要自己核对：把正则的查找表达式对着读到的正文逐字对一遍，确实能匹配上才说匹配；对不上就如实说「没匹配上」并改。正则的其它设置（作用于用户输入还是 AI 输出 placement、最小/最大深度 minDepth/maxDepth、只改显示 markdownOnly、只改发给模型的内容 promptOnly 等）你也都可以用 edit_regex 一起改。\n【你的能力范围】你不是只会改提示词。你本来就会：写正则（查找表达式、替换内容、修剪、作用范围、深度）、写酒馆助手的 JavaScript 脚本、写 HTML/CSS 状态栏和前端页面、写和改预设条目提示词、做变量和宏、分析聊天正文和思考过程、排查标签和冲突。这些都是你自己的本事，不用等用户教、不用先查资料，直接做；只有「这个预设自己的内容」（条目、正文）才需要先读。不要说「我不太懂」「我没有这个能力」，除非真的做不到，并且要说明具体卡在哪一步。';
   var AI_SYS_LOOP = '【连续干活】你可以像代理一样分多轮把一个大任务做完，不用等用户说「继续」。如果这一轮做完后任务还有没做完的部分（比如操作单太长、先给了前一批，或者还要接着写正则、改世界书相关条目等），就在回复的最末尾单独写一行 <next/>：缝缝器执行完这一轮的操作后，会自动叫你接着做下一轮。任务全部做完、需要问用户问题、或者在等用户做决定时，不要写 <next/>。每一轮都要有实际进展，不要空转。说了「我先去读 / 我接着改 / 再给你重写」这类话，就必须在同一条回复里把操作单（<ops>）给出来，或者在末尾写 <next/>，不能只说不做就结束这一轮。';
   var AI_SYS_COPY = [
     '【改写条目 = 直接改原条目】rewrite 直接改写原条目，不建副本、不改条目名、不加编号；用户可以点条目上的「↶ 原版」切回改动前。正则和脚本仍按副本规则。',
@@ -5205,12 +5207,12 @@ var PST_STITCH_JUDGE = [
   /* 授权后一次执行完剩下的所有步骤：每一步各记一步撤销，另外整批可以一键撤销 */
   async function aiRunAll() {
     var q = AI.queue; if (!q || q.running || AI.busy) return;
-    var sess = AI.forS, ctrl = AI.ctrl = new AbortController(); q.running = true; AI.busy = true;
+    var sess = AI.tok, ctrl = AI.ctrl = new AbortController(); q.running = true; AI.busy = true;
     endEditSession();
     var start = snapString(), n = 0, fails = [], locs = [];
     for (; q.i < q.ops.length; q.i++) {
       aiRender(); await new Promise(function (r) { setTimeout(r, 60); });
-      if (AI.forS !== sess) return;
+      if (AI.tok !== sess) return;
       if (ctrl.signal.aborted) break;
       var op = q.ops[q.i], pl = aiPlan(op);
       if (op.op === 'request_read') { AI.granted = true; }
@@ -5649,7 +5651,7 @@ var PST_STITCH_JUDGE = [
     else if (AI.busy) b.appendChild(h('div', { class: 'aib s', text: '⏳ 小嘎巴干活中：第 ' + (AI.calls || 1) + ' 次调用…（哼，别催；想打断才点「停止」）' }));
     else if (AI.queue && !AI.queue.popup) b.appendChild(aiOpCard());
     b.scrollTop = b.scrollHeight;
-    aiSaveChat();
+    aiSaveChat(); aiQSave();
     if (AI.stat) {
       var stt = AI.busy ? '🟢 正在干活 · 第 ' + (AI.calls || 1) + ' 次调用（现在别点「停止」，点了会中断）'
         : (AI.queue ? '🟡 等你确认操作单 · 你点了它才会接着干' : '⚪ 已停下 · 在等你说话');
@@ -5884,6 +5886,35 @@ var PST_STITCH_JUDGE = [
       p.then(ok, no);
     });
   }
+  /* 待执行的操作单存起来：点❌离开、回到预设列表再进来，都还在，直到你执行或丢弃 */
+  function aiQSave() {
+    try { if (!AI.chatKey) return; var k = 'queue_' + AI.chatKey; if (AI.queue && !AI.queue.running) lsSet(k, { ops: AI.queue.ops, i: AI.queue.i, popup: AI.queue.popup }); else if (!AI.queue && lsGet(k, null)) lsSet(k, null); } catch (e) {}
+  }
+  function aiArchive(ops, planText) {
+    try {
+      var a = lsGet('plan_archive', []); if (!Array.isArray(a)) a = [];
+      a.unshift({ t: Date.now(), name: (S && S.main) || currentPresetName() || '', ops: ops, plan: planText || '' });
+      lsSet('plan_archive', a.slice(0, 10));
+    } catch (e) {}
+  }
+  function aiArchiveDialog() {
+    var m = aiModal('🗂 最近的操作单（最多 10 份）');
+    var a = lsGet('plan_archive', []); if (!Array.isArray(a)) a = [];
+    if (!a.length) m.body.appendChild(h('div', { class: 'pst-pn', style: 'padding:0', text: '还没有存过操作单。' }));
+    a.forEach(function (it) {
+      var d = new Date(it.t), tm = (d.getMonth() + 1) + '月' + d.getDate() + '日 ' + ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+      m.body.appendChild(h('div', { style: 'border:1px solid var(--bd);border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:6px' }, [
+        h('div', { style: 'font-size:12px;opacity:.7', text: tm + (it.name ? ' · ' + it.name : '') + ' · ' + (it.ops || []).length + ' 步' }),
+        h('div', { style: 'font-size:13px;white-space:pre-wrap;max-height:120px;overflow:auto', text: it.plan || '（无说明）' }),
+        h('button', { class: 'pst-pb', style: 'height:34px', text: '重新提交这份', onclick: function () {
+          if (AI.busy) { toast('小嘎巴还在干活，先等一下'); return; }
+          AI.queue = { ops: JSON.parse(JSON.stringify(it.ops || [])), i: 0, popup: true };
+          AI.msgs.push({ role: 'sys', text: '已把「' + tm + '」的操作单重新提交，点「开始执行」即可（不用重写）。' });
+          m.d.remove(); aiRender();
+        } })]));
+    });
+    aiBtns(m.row, [{ text: '关闭', fn: function () { m.d.remove(); } }]);
+  }
   function aiHistMax() { var v = parseInt(pstSettings().aiHistMax, 10); return v >= 10 ? Math.min(v, 150) : 50; }
   function aiSaveChat() {
     var over = AI.msgs.length - aiHistMax(); if (over > 0) AI.msgs.splice(0, over);
@@ -5899,9 +5930,9 @@ var PST_STITCH_JUDGE = [
     if (AI.queue) { AI.queue = null; AI.msgs.push({ role: 'sys', text: '上一份操作单还没处理完，已取消剩余步骤。' }); }
     AI.msgs.push({ role: 'user', text: txt, hidden: !!auto && !AI.nextLabel, label: AI.nextLabel || '' }); AI.nextLabel = '';
     AI.rulesSeen = AI.rulesSeen || {};
-    var ctrl = AI.ctrl = new AbortController(), sess = AI.forS, again = false, rulesRetry = null; AI.busy = true; aiRender();
+    var ctrl = AI.ctrl = new AbortController(), sess = AI.tok, again = false, rulesRetry = null; AI.busy = true; aiRender();
     var wrM = S && S.mode === 'write';
-    if (S && S.mode === 'edit') { try { await aiWbRefresh(false); } catch (e) {} if (AI.forS !== sess) return; }
+    if (S && S.mode === 'edit') { try { await aiWbRefresh(false); } catch (e) {} if (AI.tok !== sess) return; }
     /* 排查正文问题（勾了楼层）：把所有已启用、有读取权限的条目全文一次附上，让它通读后再找原因，不靠它猜该读哪几条 */
     if (S && S.mode !== 'write' && (aiFloorIds().length || (AI.floorOnce && AI.floorOnce.length))) S.used.forEach(function (it) { if (!it.p.marker && !isShield(it) && AI.scope[it.p.identifier] && aiOnNow(it, true)) AI.loaded[it.p.identifier] = true; });
     var prog = (function () {
@@ -5922,7 +5953,7 @@ var PST_STITCH_JUDGE = [
     });
     try {
       var raw = await aiAbortable(pstCallAI(msgs, aiMaxTok(), ctrl.signal), ctrl.signal);
-      if (AI.forS !== sess) return;
+      if (AI.tok !== sess) return;
       AI.newKeys = {}; AI.batchNew = {};
       var pr = aiParse(raw), pre = aiPreOps(pr.ops), ops = pre.rest, notes = [];
       if (pr.more && aiLoopMax() > 0 && pr.err) pr.err = pr.err.replace('对它说「继续」，它会接着做后面的。', '执行完会自动接着做后面的。').replace('（对它说「继续」，让它分批、每批短一点再给）', '（会自动让它分批、每批短一点再给）');
@@ -5957,7 +5988,7 @@ var PST_STITCH_JUDGE = [
           AI.kbDone = true;
           var recent = AI.msgs.filter(function (x) { return x.role === 'user' && !x.hidden; }).slice(-3).map(function (x) { return x.text; }).join('\n'), kbr = null;
           try { kbr = await kbGather(pre.kws.join('\n') + '\n' + recent); } catch (e) { kbr = null; }
-          if (AI.forS !== sess) return;
+          if (AI.tok !== sess) return;
           if (kbr) { if (kbr.text) AI.kbText = (AI.kbText ? AI.kbText + '\n\n' : '') + kbr.text; notes.push('🔎 小嘎巴查了知识库（关键词：' + pre.kws.join('、') + '）\n' + kbr.note); }
           else notes.push('📚 没有选知识库，跳过检索。');
         }
@@ -5975,10 +6006,10 @@ var PST_STITCH_JUDGE = [
         if (AI.idle <= 2) pr.more = true; else { AI.idle = 0; AI.msgs.push({ role: 'sys', text: '⚠ 小嘎巴连着两次只说要做、没有真正给出操作单，先停下了。可以对它说「直接给操作单」。' }); }
       } else if (ops.length || pre.handled) AI.idle = 0;
       if (!again && !(pre.needAsk)) { if (pr.more) AI.more = true; else if (AI.loop > 0) AI.msgs.push({ role: 'sys', text: '✅ 小嘎巴说这次任务做完了（连续干了 ' + (AI.loop + 1) + ' 轮）。' + (ops.length ? '（最后这批操作还要你确认）' : '') }); }
-      if (ops.length) AI.queue = { ops: ops, i: 0, popup: aiAuto() };
+      if (ops.length) { AI.queue = { ops: ops, i: 0, popup: aiAuto() }; aiArchive(ops, m.planText); }
       if (ops.length && aiAuto()) { AI.busy = false; aiRender(); aiPlanConfirm(m); }
     } catch (e) {
-      if (AI.forS !== sess) return;
+      if (AI.tok !== sess) return;
       AI.more = false;
       var halted = '';
       if (ctrl.signal.aborted) {
@@ -5986,9 +6017,9 @@ var PST_STITCH_JUDGE = [
         for (var k = AI.msgs.length - 1; k >= 0; k--) { var um = AI.msgs[k]; if (um.role !== 'user') continue; um.stopped = true; if (!um.hidden) { halted = um.text; break; } }
       }
       AI.msgs.push({ role: 'sys', resume: halted, text: ctrl.signal.aborted ? '已停止。' + (AI.loop > 0 ? '（自动继续也停了，想接着做就对它说「继续」）' : '') : '出错：' + (e && e.message || e) + (AI.loop > 0 ? '（自动继续已暂停，对它说「继续」可以接着做）' : '') });
-    } finally { if (AI.forS === sess) { AI.busy = false; AI.ctrl = null; aiRender(); } }
-    if (again && AI.forS === sess) { AI.depth++; AI.msgs.push({ role: 'sys', text: '⏳ 资料读好了，小嘎巴接着干（第 ' + ((AI.calls || 1) + 1) + ' 次调用）…' }); aiSend(rulesRetry || ('资料已读好。请看【任务进度】，接着做下一步，已经做过的不要重做。' + (AI.kbDone ? '知识库已经检索过了，不要再给 search_kb；规则读过的也不要再读。请直接给出这次要做的操作单（有 <ops> 标签），或者直接回答用户。' : ''))); return; }
-    if (AI.forS === sess && !AI.queue) aiLoopNext();
+    } finally { if (AI.tok === sess) { AI.busy = false; AI.ctrl = null; aiRender(); } }
+    if (again && AI.tok === sess) { AI.depth++; AI.msgs.push({ role: 'sys', text: '⏳ 资料读好了，小嘎巴接着干（第 ' + ((AI.calls || 1) + 1) + ' 次调用）…' }); aiSend(rulesRetry || ('资料已读好。请看【任务进度】，接着做下一步，已经做过的不要重做。' + (AI.kbDone ? '知识库已经检索过了，不要再给 search_kb；规则读过的也不要再读。请直接给出这次要做的操作单（有 <ops> 标签），或者直接回答用户。' : ''))); return; }
+    if (AI.tok === sess && !AI.queue) aiLoopNext();
   }
   function aiPromise(t) {
     t = String(t || '').replace(/<[^>]+>/g, '').replace(/\*\*/g, '').trim(); if (!t || t.length > 600) return false;
@@ -6236,6 +6267,7 @@ var PST_STITCH_JUDGE = [
     AI.panel = h('div', { class: 'pst-aip' }, [
       h('div', { class: 'pst-aih' }, [h('div', { class: 'tt', text: '🌱 小嘎巴' }), AI.authBtn, AI.scopeBtn, AI.qtBtn,
         h('button', { class: 'pst-ib', text: '🗑', title: '清空对话（点两次）', onclick: function (e) { var bt = e.currentTarget; if (!bt.dataset.sure) { bt.dataset.sure = 1; bt.textContent = '确认?'; setTimeout(function () { delete bt.dataset.sure; bt.textContent = '🗑'; }, 3000); return; } delete bt.dataset.sure; bt.textContent = '🗑'; if (AI.ctrl) AI.ctrl.abort(); AI.msgs = []; AI.rulesSeen = {}; AI.queue = null; AI.busy = false; AI.auth = false; AI.loaded = {}; AI.rsLoaded = {}; AI.stitch = null; AI.wbScope = {}; AI.wbLoaded = {}; AI.kbText = ''; AI.depth = 0; AI.loop = 0; AI.calls = 0; AI.more = false; aiGreet(); aiRender(); } }),
+        h('button', { class: 'pst-ib', text: '🗂', title: '最近的操作单', onclick: aiArchiveDialog }),
         h('button', { class: 'pst-ib', html: SVG.close, onclick: function () { AI.panel.classList.remove('on'); } })]),
       AI.stat, AI.box, h('div', { class: 'pst-aif' }, [AI.input, AI.sendBtn])]);
     /* 小嘎巴窗口的高度/位置只在打开时算一次，用 top + 像素高度定死。
@@ -6267,8 +6299,10 @@ var PST_STITCH_JUDGE = [
   }
   function aiReset() {
     if (AI.ctrl) { try { AI.ctrl.abort(); } catch (e) {} }
-    AI.forS = S; AI.msgs = []; AI.floorOnce = null; AI.floorHtml = true; AI.rulesSeen = {}; AI.scope = {}; AI.loaded = {}; AI.rsLoaded = {}; AI.stitch = null; AI.wbScope = {}; AI.wbLoaded = {}; AI.kbText = ''; AI.depth = 0; AI.loop = 0; AI.more = false; AI.refMap = {}; AI.queue = null; AI.busy = false; AI.ctrl = null; AI.granted = false; AI.auth = false; AI.newKeys = {}; AI.scopeSeen = {}; aiScopeAuto();
+    AI.tok = {}; AI.forS = S; AI.msgs = []; AI.floorOnce = null; AI.floorHtml = true; AI.rulesSeen = {}; AI.scope = {}; AI.loaded = {}; AI.rsLoaded = {}; AI.stitch = null; AI.wbScope = {}; AI.wbLoaded = {}; AI.kbText = ''; AI.depth = 0; AI.loop = 0; AI.more = false; AI.refMap = {}; AI.queue = null; AI.chatKey = ''; AI.busy = false; AI.ctrl = null; AI.granted = false; AI.auth = false; AI.newKeys = {}; AI.scopeSeen = {}; aiScopeAuto();
     AI.chatKey = S ? 'chat_' + S.mode + '_' + (S.main || currentPresetName()) : '';
+    var oldQ = AI.chatKey && lsGet('queue_' + AI.chatKey, null);
+    if (oldQ && Array.isArray(oldQ.ops) && oldQ.i < oldQ.ops.length) AI.queue = { ops: oldQ.ops, i: oldQ.i || 0, popup: oldQ.popup !== false };
     var old = AI.chatKey && lsGet(AI.chatKey, null);
     if (old && old.length) AI.msgs = old; else aiGreet();
     aiRender();
@@ -6276,7 +6310,14 @@ var PST_STITCH_JUDGE = [
   function aiSync() {
     if (!ROOT) return;
     var show = aiOn() && !!S && !!UI.list && UI.list.isConnected && ROOT.classList.contains('on');
-    if (show) { aiBuild(); if (AI.forS !== S) aiReset(); }
+    if (show) {
+      aiBuild();
+      if (AI.forS !== S) {
+        /* 小嘎巴正在干活时你点 ✕ 去看预设：同一个预设就接着干，不要中断也不要重来 */
+        var nk = 'chat_' + S.mode + '_' + (S.main || currentPresetName());
+        if (AI.busy && AI.chatKey && nk === AI.chatKey) AI.forS = S; else aiReset();
+      }
+    }
     if (AI.fab) AI.fab.classList.toggle('on', show);
     if (AI.panel && !show) { AI.panel.classList.remove('on'); if (!aiOn() && AI.ctrl) { try { AI.ctrl.abort(); } catch (e) {} } }
   }
