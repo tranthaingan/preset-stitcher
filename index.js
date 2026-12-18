@@ -5687,7 +5687,7 @@ var PST_STITCH_JUDGE = [
       AI.stat.style.color = AI.busy ? '#3fb950' : (AI.queue ? '#e6b450' : '');
     }
     if (AI.sendBtn) AI.sendBtn.textContent = AI.busy ? '停止' : '发送';
-    if (AI.scopeBtn) { AI.scopeBtn.textContent = '📎 读取范围（' + (S && S.mode === 'write' ? aiFloorIds().length : aiScopeCount()) + '）'; AI.scopeBtn.style.display = ''; }
+    if (AI.scopeBtn) { var wbN = 0; for (var wk in (AI.wbScope || {})) if (AI.wbScope[wk]) wbN++; var fl = 0; try { fl = aiFloorIds().length; } catch (e) {} AI.scopeBtn.textContent = '📎 读取范围' + ((wbN || fl) ? ' 🟢' : ''); AI.scopeBtn.style.display = ''; }
     if (AI.authBtn) { var wr = S && S.mode === 'write'; AI.authBtn.style.display = wr ? '' : 'none'; AI.authBtn.textContent = AI.auth ? '🔓 已授权' : '🔒 每步确认'; AI.authBtn.style.borderColor = AI.auth ? 'var(--ac)' : ''; }
   }
   /* =========================================================
@@ -6289,7 +6289,7 @@ var PST_STITCH_JUDGE = [
     AI.input = h('textarea', { class: 'pst-ta', rows: 1, style: 'flex:1;width:auto;height:44px;min-height:44px;max-height:110px', placeholder: '跟小助手说你想怎么调整…' });
     AI.input.addEventListener('keydown', function (e) { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); aiSend(); } });
     AI.sendBtn = h('button', { class: 'pst-pb', text: '发送', onclick: function () { if (AI.busy) { if (AI.ctrl) AI.ctrl.abort(); } else aiSend(); } });
-    AI.scopeBtn = h('button', { class: 'pst-gb', style: 'height:34px;padding:0 7px;font-size:12px;white-space:nowrap', text: '📎 读取范围（0）', onclick: aiScopeDialog });
+    AI.scopeBtn = h('button', { class: 'pst-gb', style: 'height:34px;padding:0 7px;font-size:12px;white-space:nowrap', text: '📎 读取范围', onclick: aiScopeDialog });
     AI.authBtn = null;
     AI.qtBtn = h('button', { class: 'pst-gb', style: 'height:34px;padding:0 7px;font-size:12px;white-space:nowrap', text: '⚡ 快捷任务', onclick: aiQuickDialog });
     AI.panel = h('div', { class: 'pst-aip' }, [
@@ -6581,8 +6581,8 @@ function pstPopup(title, html, buttons) {
   if (!document.getElementById('pst_pop_css')) {
     const cs = document.createElement('style'); cs.id = 'pst_pop_css';
     cs.textContent =
-      '#pst_upd_pop{position:fixed;inset:0;z-index:2147483600;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(0,0,0,.5)}' +
-      '#pst_upd_pop .pst-pop-card{width:100%;max-width:420px;max-height:80vh;overflow:auto;box-sizing:border-box;padding:18px 18px 14px;border-radius:14px;' +
+      '#pst_upd_pop{position:fixed!important;left:0!important;top:0!important;right:0!important;bottom:0!important;width:100vw!important;height:100vh!important;height:100dvh!important;margin:0!important;transform:none!important;z-index:2147483600!important;display:flex!important;align-items:center!important;justify-content:center!important;padding:16px;box-sizing:border-box;background:rgba(0,0,0,.5)}' +
+      '#pst_upd_pop .pst-pop-card{width:100%;max-width:420px;max-height:80vh;max-height:80dvh;overflow:auto;margin:auto;box-sizing:border-box;padding:18px 18px 14px;border-radius:14px;' +
         'background:var(--SmartThemeBlurTintColor,#1f1f26);color:var(--SmartThemeBodyColor,#eee);border:1px solid var(--SmartThemeBorderColor,#555);box-shadow:0 12px 40px rgba(0,0,0,.5);backdrop-filter:blur(var(--SmartThemeBlurStrength,10px))}' +
       '#pst_upd_pop .pst-pop-t{font-weight:700;font-size:1.1em;margin-bottom:10px}' +
       '#pst_upd_pop .pst-pop-b{line-height:1.6;font-size:.95em}' +
@@ -6606,7 +6606,7 @@ function pstPopup(title, html, buttons) {
     row.appendChild(el);
   });
   ['mousedown', 'touchstart', 'click'].forEach(function (t) { ov.addEventListener(t, function (e) { e.stopPropagation(); }); });
-  document.body.appendChild(ov);
+  (document.documentElement || document.body).appendChild(ov);
 }
 async function pstAutoUpdate() {
   const st = pstSettings();
