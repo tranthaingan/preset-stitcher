@@ -47,6 +47,10 @@ function pstStart() {
     undo: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 L4 9 L9 4"/><path d="M4 9 H15 a5 5 0 0 1 0 10 H11"/></svg>',
     redo: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14 L20 9 L15 4"/><path d="M20 9 H9 a5 5 0 0 0 0 10 H13"/></svg>',
     search: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l5 5"/></svg>',
+    trash: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/></svg>',
+    copy: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>',
+    pen: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>',
+    tick: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>',
     close: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M5 5l14 14M19 5L5 19"/></svg>'
   };
   function cleanName(s) { return String(s == null ? '' : s).replace(/[\u00a0\u3000]/g, ' ').replace(/\s+/g, ' ').trim(); }
@@ -3333,7 +3337,8 @@ var PST_STITCH_JUDGE = [
     '#pst-root .pst-aim{flex:1;min-height:0;overflow-y:auto;padding:10px 12px;display:flex;flex-direction:column;gap:8px}',
     '#pst-root .aib{flex:none;max-width:92%;padding:8px 11px;border-radius:12px;font-size:14px;line-height:1.55;white-space:pre-wrap;word-break:break-word}',
     '#pst-root .aib .aicp{display:block;margin:4px 0 -2px auto;width:28px;height:24px;padding:0;border:1px solid var(--bd2);border-radius:7px;background:transparent;color:inherit;font-size:13px;line-height:22px;text-align:center;cursor:pointer;opacity:.75}',
-    '#pst-root .aib .aicp:active{opacity:1}',
+    '#pst-root .aib .aicp:active{opacity:1}' +
+    '#pst-root .aimb{flex:none;width:26px;height:22px;padding:0;border:0;background:transparent;color:var(--dim);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;opacity:.8}#pst-root .aimb:active{opacity:1}',
     '#pst-root .aib.u{align-self:flex-end;background:var(--ac);color:var(--on)}',
     '#pst-root .aib.a{align-self:flex-start;background:var(--card);border:1px solid var(--bd)}',
     '#pst-root .aib.p{align-self:flex-start;background:var(--card2);border:1px dashed var(--bd2);font-size:13px}',
@@ -5606,8 +5611,8 @@ var PST_STITCH_JUDGE = [
   }
   /* 小嘎巴气泡右下角的复制按钮 */
   function aiCopyBtn(text) {
-    var bt = h('button', { class: 'aicp', title: '复制这段话', text: '📋', onclick: function () {
-      function done() { bt.textContent = '✓'; setTimeout(function () { bt.textContent = '📋'; }, 1200); }
+    var bt = h('button', { class: 'aimb', title: '复制这段话', html: SVG.copy, onclick: function () {
+      function done() { bt.innerHTML = SVG.tick; setTimeout(function () { bt.innerHTML = SVG.copy; }, 1200); }
       function fallback() {
         var t = D.createElement('textarea'); t.value = text; t.setAttribute('readonly', ''); t.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
         D.body.appendChild(t); t.select(); try { t.setSelectionRange(0, text.length); } catch (e) {}
@@ -5618,15 +5623,38 @@ var PST_STITCH_JUDGE = [
     } });
     return bt;
   }
+  /* 删掉这一条消息：以后不再发给模型，上下文更干净（点两次确认） */
+  function aiDelBtn(m) {
+    var bt = h('button', { class: 'aimb', title: '删掉这条（点两次）', html: SVG.trash, onclick: function () {
+      if (AI.busy) { toast('小嘎巴干活中，先停下再删'); return; }
+      if (!bt.dataset.sure) { bt.dataset.sure = 1; bt.textContent = '确认删除'; bt.style.width = 'auto'; bt.style.padding = '0 4px'; bt.style.fontSize = '12px'; setTimeout(function () { if (bt.isConnected) { delete bt.dataset.sure; bt.innerHTML = SVG.trash; bt.style.width = ''; bt.style.padding = ''; bt.style.fontSize = ''; } }, 3000); return; }
+      var k = AI.msgs.indexOf(m); if (k >= 0) AI.msgs.splice(k, 1);
+      aiRender();
+    } });
+    return bt;
+  }
   function aiRender() {
     if (!AI.box) return;
     var b = AI.box; b.innerHTML = '';
     var lastA = -1; AI.msgs.forEach(function (m, i) { if (m.role === 'assistant' && (m.text || m.planText)) lastA = i; });
     var hasUser = AI.msgs.some(function (m) { return m.role === 'user'; });
+    var lastU = -1; AI.msgs.forEach(function (m, i) { if (m.role === 'user' && !m.hidden) lastU = i; });
     AI.msgs.forEach(function (m, mi) {
-      if (m.role === 'user') { if (!m.hidden) b.appendChild(h('div', { class: 'aib u', text: m.label || m.text })); }
+      if (m.role === 'user') {
+        if (!m.hidden) {
+          b.appendChild(h('div', { class: 'aib u', text: m.label || m.text }));
+          var pen = (mi === lastU && !m.label && !AI.busy) ? h('button', { class: 'aimb', html: SVG.pen, title: '改一下这句话再发', onclick: function () {
+            if (AI.busy) return;
+            var k = AI.msgs.indexOf(m); if (k < 0) return;
+            AI.msgs.splice(k); AI.queue = null; AI.more = false;
+            if (AI.input) { AI.input.value = m.text; try { AI.input.focus(); } catch (e) {} }
+            aiRender();
+          } }) : null;
+          if (!AI.busy) b.appendChild(h('div', { style: 'align-self:flex-end;display:flex;gap:2px;margin:-4px 6px 2px;flex:none' }, [pen, aiDelBtn(m)].filter(Boolean)));
+        }
+      }
       else if (m.role === 'assistant') {
-        if (m.text) { var ab = h('div', { class: 'aib a', text: m.text }); ab.appendChild(aiCopyBtn(m.text)); b.appendChild(ab); }
+        if (m.text) { var ab = h('div', { class: 'aib a', text: m.text }); b.appendChild(ab); b.appendChild(h('div', { style: 'align-self:flex-start;display:flex;gap:2px;margin:-4px 6px 2px;flex:none' }, [aiCopyBtn(m.text)].concat(AI.busy ? [] : [aiDelBtn(m)]))); }
         if (mi === lastA && hasUser && !AI.busy && !AI.queue) b.appendChild(h('button', { class: 'pst-gb', style: 'align-self:flex-end;height:30px;font-size:13px;margin:-4px 4px 4px', text: '▶ 继续做', title: '它停下了就点这个，不用打字', onclick: function () { if (AI.busy) return; AI.depth = 0; AI.loop = 0; AI.idle = 0; AI.kbDone = false; aiSend('用户点了「继续做」：请接着把这次任务没做完的部分做完。不要再解释计划、也不要再检索知识库或重复读规则，直接给出带 <ops> 的操作单；真的全做完了就简单说一下结果。'); } }));
         if (m.planText) b.appendChild(h('div', { class: 'aib p', text: '准备做这几步' + (m.auto ? '（你点同意后一次做完）' : '（确认后才执行）') + '：\n' + m.planText }));
       } else if (m.undo) {
