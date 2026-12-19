@@ -511,11 +511,27 @@ function pstStart() {
   }
   /* 酒馆里只有一个入口：进去后顶部三个标签（当前启用预设 / 缝预设 / 写新预设），点到哪个才加载哪个 */
   function openEdit() { applyTheme(); ROOT.classList.add('on'); HOME = true; TABS = { edit: null, stitch: null, write: TABS.write }; loadEditTab(); }
-  function openStitch() { applyTheme(); ROOT.classList.add('on'); HOME = true; S = null; TABS = { edit: null, stitch: null, write: TABS.write }; showSetup(); }
+  function openStitch() { applyTheme(); ROOT.classList.add('on'); HOME = true; S = null; TABS = { edit: null, stitch: null, write: TABS.write }; openStitchTab(); }
   function tabBar(cur) {
     return h('div', { class: 'pst-tabs' }, [['edit', '当前启用预设'], ['stitch', '缝预设'], ['write', '写新预设']].map(function (d) {
       return h('button', { class: 'pst-tab' + (cur === d[0] ? ' on' : ''), text: d[1], onclick: function () { switchTab(d[0]); } });
     }));
+  }
+  /* 点「缝预设」：有「保存进度」就接着显示；没有就直接显示上次选的主体预设；都没有才从第一步开始 */
+  async function openStitchTab() {
+    try {
+      if (!DB) DB = await loadPresets();
+      var drs = wLoad('stdrafts', {}), last = lsGet('sel', {}), dr = drs && last && last.main ? drs[last.main] : null;
+      if (dr && dr.main && dr.raw && Array.isArray(dr.raw.prompts) && DB.ok.indexOf(dr.main) >= 0) {
+        var ds = (dr.subs || []).filter(function (n) { return DB.ok.indexOf(n) >= 0 && n !== dr.main; });
+        if (ds.length) { startEdit(dr.main, ds, 'stitch', dr.raw); S.dirty = false; return; }
+      }
+      if (last && last.main && DB.ok.indexOf(last.main) >= 0) {
+        var ls = (last.subs || []).filter(function (n) { return DB.ok.indexOf(n) >= 0 && n !== last.main; });
+        if (ls.length) { startEdit(last.main, ls, 'stitch'); return; }
+      }
+    } catch (e) {}
+    showSetup();
   }
   function stashCur() {
     if (!S) return;
@@ -534,7 +550,7 @@ function pstStart() {
       if (d && d.raw && Array.isArray(d.raw.prompts)) startWriteFrom(d.raw, d.name || '新预设'); else startWriteFrom(wTemplate(), '新预设');
       return;
     }
-    if (TABS.stitch && TABS.stitch.S) restoreTab(TABS.stitch); else { S = null; showSetup(); }
+    if (TABS.stitch && TABS.stitch.S) restoreTab(TABS.stitch); else { S = null; openStitchTab(); }
   }
   async function loadEditTab() {
     S = null; TABS.edit = null;
@@ -852,7 +868,12 @@ function pstStart() {
     if (DB.ok.length < 2) { body.innerHTML = ''; body.appendChild(h('div', { class: 'pst-err', text: '至少需要 2 个预设才能缝合（现在只读到 ' + DB.ok.length + ' 个）。' })); return; }
     var last = lsGet('sel', {}), sel = { main: null, subs: (last.subs || []).filter(function (n) { return DB.ok.indexOf(n) >= 0; }).slice(0, 6) };   /* 每次打开入口，第一步都不预选主体预设（次体预设的上次记录仍保留） */
     var startBtn = h('button', { class: 'pst-pb dis', style: 'flex:1', text: '进入缝合' }), stage = 1;
-    startBtn.onclick = function () { lsSet('sel', sel); startEdit(sel.main, sel.subs.slice(), 'stitch'); };
+    startBtn.onclick = function () {
+      lsSet('sel', sel);
+      var dsx = wLoad('stdrafts', {}), dx = dsx && dsx[sel.main];
+      if (dx && dx.raw && Array.isArray(dx.raw.prompts)) { startEdit(sel.main, sel.subs.slice(), 'stitch', dx.raw); S.dirty = false; toast('已接着上次保存的进度'); }
+      else startEdit(sel.main, sel.subs.slice(), 'stitch');
+    };
     function pitem(n, on, extra, fn) {
       return h('button', { class: 'pst-pi' + extra + (on ? ' on' : ''), onclick: fn }, [h('span', { class: 'ck', text: on ? '✓' : '' }), h('span', { class: 'nm', text: n }), h('span', { class: 'ct', text: DB.map[n].prompts.length + ' 条' })]);
     }
@@ -928,8 +949,10 @@ function pstStart() {
     dialog('切换主体预设', '点一个次体预设，它会变成主体预设，现在的主体「' + cur.main + '」会变成次体预设。', cur.subs.map(function (nm) { return { text: nm, fn: function () { go(nm); } }; }).concat([{ text: '取消' }]));
   }
   function backToPick() {
-    if (S && (S.dirty || subDirty())) dialog('回到第一步？', '现在还没保存的改动会丢掉。', [{ text: '取消' }, { text: '放弃改动并回去', primary: true, fn: function () { showSetup(); } }]);
-    else showSetup();
+    var main = S && S.main, drs = wLoad('stdrafts', {}), has = !!(drs && main && drs[main]);
+    var bs = [{ text: '取消' }, { text: (S && (S.dirty || subDirty())) ? '放弃没保存的改动并回去' : '回去选择', primary: true, fn: function () { showSetup(); } }];
+    if (has) bs.push({ text: '丢弃「保存进度」并回去', fn: function () { delete drs[main]; wStore('stdrafts', drs); toast('已丢弃这个主体预设的保存进度'); showSetup(); } });
+    dialog('回到第一步？', '「保存进度」记下的缝合内容会一直留着，下次选同一个主体预设会接着显示。' + ((S && (S.dirty || subDirty())) ? '现在还没保存的改动会丢掉。' : ''), bs);
   }
   function buildView() {
     var main = S.main, edit = S.mode === 'edit', write = S.mode === 'write';
@@ -2416,10 +2439,15 @@ function pstStart() {
   /* ---------- 缝合结果保存方式 ---------- */
   function saveChoice() {
     if (!S || S.mode !== 'stitch') return;
-    dialog('保存缝合结果', '选择保存位置。直接保存会覆盖主体预设「' + S.main + '」。', [
+    dialog('保存缝合结果', '「覆盖」会改掉主体预设「' + S.main + '」；「保存进度」只记下现在缝到哪儿，酒馆里的预设不动，下次进缝预设接着看；「另存为」存成新预设。', [
       { text: '取消' },
       { text: '另存为新预设', fn: function () { setTimeout(saveFlow, 0); } },
-      { text: '直接保存', primary: true, fn: function () {
+      { text: '保存进度', fn: function () {
+        var dr = null; try { dr = exportPreset(); } catch (e) {}
+        var ds0 = wLoad('stdrafts', {}); if (!ds0 || typeof ds0 !== 'object') ds0 = {}; ds0[S.main] = { main: S.main, subs: S.subs.slice(), raw: dr, t: Date.now() };
+        if (dr && wStore('stdrafts', ds0)) { S.dirty = false; toast('✓ 已保存进度（酒馆里的预设没变），下次点「缝预设」会接着显示'); }
+      } },
+      { text: '覆盖主体预设', primary: true, fn: function () {
         dialog('确认覆盖主体预设？', '将以缝合后的内容覆盖「' + S.main + '」，预设名称保持不变。建议确认主体预设确实要更新后再继续。', [
           { text: '取消' },
           { text: '确认覆盖', primary: true, fn: function () { saveIntoMain(); } }
@@ -2432,6 +2460,7 @@ function pstStart() {
     var name = S.main, Sx = S;
     try {
       var preset = exportPreset();
+      try { var dsv = wLoad('stdrafts', {}); if (dsv && dsv[name]) { dsv[name].raw = preset; dsv[name].t = Date.now(); wStore('stdrafts', dsv); } } catch (e) {}
       Sx.dirty = false;
       toast('✓ 已保存');
       var rsNow2 = rsSig(), rsCh2 = rsNow2 !== Sx.rsSig0; Sx.rsSig0 = rsNow2;
