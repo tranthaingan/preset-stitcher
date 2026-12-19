@@ -2439,21 +2439,30 @@ function pstStart() {
   /* ---------- 缝合结果保存方式 ---------- */
   function saveChoice() {
     if (!S || S.mode !== 'stitch') return;
-    dialog('保存缝合结果', '「覆盖」会改掉主体预设「' + S.main + '」；「保存进度」只记下现在缝到哪儿，酒馆里的预设不动，下次进缝预设接着看；「另存为」存成新预设。', [
-      { text: '取消' },
-      { text: '另存为新预设', fn: function () { setTimeout(saveFlow, 0); } },
-      { text: '保存进度', fn: function () {
+    var dd;
+    function btn(text, primary, fn) { return h('button', { class: primary ? 'pst-pb' : 'pst-gb', style: 'flex:1 1 0;min-width:0;height:44px;padding:0 4px;font-size:14px;white-space:nowrap', text: text, onclick: function () { dd.remove(); fn(); } }); }
+    var row = h('div', { style: 'display:flex;gap:8px;margin-top:14px' }, [
+      btn('保存进度', false, function () {
         var dr = null; try { dr = exportPreset(); } catch (e) {}
         var ds0 = wLoad('stdrafts', {}); if (!ds0 || typeof ds0 !== 'object') ds0 = {}; ds0[S.main] = { main: S.main, subs: S.subs.slice(), raw: dr, t: Date.now() };
         if (dr && wStore('stdrafts', ds0)) { S.dirty = false; toast('✓ 已保存进度（酒馆里的预设没变），下次点「缝预设」会接着显示'); }
-      } },
-      { text: '覆盖主体预设', primary: true, fn: function () {
+      }),
+      btn('另存为', false, function () { setTimeout(saveFlow, 0); }),
+      btn('覆盖', true, function () {
         dialog('确认覆盖主体预设？', '将以缝合后的内容覆盖「' + S.main + '」，预设名称保持不变。建议确认主体预设确实要更新后再继续。', [
           { text: '取消' },
           { text: '确认覆盖', primary: true, fn: function () { saveIntoMain(); } }
         ]);
-      } }
-    ]);
+      })]);
+    dd = dialog('保存缝合结果', '', [], h('div', {}, [
+      h('div', { style: 'font-size:14px;line-height:1.7;color:var(--dim)' }, [
+        h('div', { text: '保存进度：只记下现在缝到哪儿，酒馆里的预设不动，下次进缝预设接着看。' }),
+        h('div', { text: '另存为：存成一个新预设。' }),
+        h('div', { text: '覆盖：改掉主体预设「' + S.main + '」。' })]),
+      row]));
+    var hh = dd.querySelector('h3'); hh.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 10px';
+    hh.appendChild(h('button', { class: 'pst-ib', html: SVG.close, title: '关闭', onclick: function () { dd.remove(); } }));
+    var rw = dd.querySelector('.pst-dr'); if (rw) rw.style.display = 'none';
   }
   async function saveIntoMain() { var stop = savingBox(); try { await saveIntoMain0(); } finally { stop(); } }
   async function saveIntoMain0() {
