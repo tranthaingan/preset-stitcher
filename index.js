@@ -305,6 +305,9 @@ function pstStart() {
   '#pst-root button,#pst-root input,#pst-root textarea{appearance:none;-webkit-appearance:none;border:0;margin:0;padding:0;outline:0;background:none;color:inherit;font:inherit;box-shadow:none;text-shadow:none;border-radius:0}' +
   '#pst-root button{cursor:pointer;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto}' +
   /* 隔离美化：输入框/文本框不吃美化的底图和颜色，保证 ∨ 和文字看得清 */
+  '#pst-root,#pst-root *{text-shadow:none !important}' +
+  '#pst-root input[type=checkbox]{-webkit-appearance:none !important;appearance:none !important;width:22px !important;height:22px !important;min-width:22px;flex:none;border:2px solid var(--ac) !important;border-radius:6px !important;background:var(--bg) !important;position:relative;display:inline-block;vertical-align:middle;cursor:pointer;padding:0 !important;margin:0}' +
+  '#pst-root input[type=checkbox]:checked::after{content:"✓";position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);text-align:center;font-size:15px;font-weight:900;color:var(--tx);line-height:1;-webkit-text-fill-color:var(--tx)}' +
   '#pst-root input,#pst-root textarea{background-image:none !important;-webkit-text-fill-color:var(--tx) !important;text-shadow:none !important;opacity:1 !important}' +
   '#pst-root .pst-nm{background-color:var(--bg) !important;color:var(--tx) !important}' +
   '#pst-root .pst-in{background-color:var(--card) !important;color:var(--tx) !important}' +
@@ -363,7 +366,7 @@ function pstStart() {
   '.pst-sw::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:var(--tx);opacity:.75;transition:left .15s}' +
   '#pst-root .pst-sw.on{background:var(--ac)}.pst-sw.on::after{left:18px;background:var(--on);opacity:1}' +
   '.pst-body{display:none;flex-direction:column;gap:8px;padding:0 8px 10px 10px}.pst-card.open .pst-body{display:flex}' +
-  '#pst-root .pst-ta{display:block;width:100%;height:190px;resize:none;overflow-y:auto;padding:10px;border-radius:12px;background:var(--bg);border:1px solid var(--bd);font-size:14px;line-height:1.55}' +
+  '#pst-root .pst-ta{display:block;width:100%;height:260px;resize:none;overflow-y:auto;padding:10px;border-radius:12px;background:var(--bg);border:1px solid var(--bd);font-size:14px;line-height:1.55}' +
   '.pst-role{display:flex;gap:6px}' +
   '#pst-root .pst-role button{flex:1;height:34px;border-radius:10px;border:1px solid var(--bd);background:var(--bg);font-size:13px;color:var(--dim)}' +
   '#pst-root .pst-role .pst-selb{flex:1 1 0;min-width:0;gap:4px;color:var(--tx);padding:0 6px;white-space:nowrap;overflow:hidden}#pst-root .pst-role .pst-selb span{overflow:hidden;text-overflow:ellipsis}#pst-root .pst-role .pst-selb .ar{flex:none;color:var(--dim);font-size:11px}#pst-root .pst-role .pst-selb.ai{color:var(--ac)}#pst-root .pst-role .pst-selb.busy{border-color:var(--ac);color:var(--ac)}' +
@@ -1420,7 +1423,7 @@ function pstStart() {
   function addBlank(after) {
     pushUndo(); var np = newPrompt('', '', 'system');
     var it = { p: np, en: true, seq: S.seq++, meta: null, g: after.g || null };
-    S.used.splice(S.used.indexOf(after) + 1, 0, it); S.open[np.identifier] = true; markDirty(); render(); flash(np.identifier);
+    S.used.splice(S.used.indexOf(after) + 1, 0, it); markDirty(); render(); flash(np.identifier);
   }
   function stitchMany(after, sps, hides) {
     pushUndo();
