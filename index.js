@@ -946,7 +946,18 @@ function pstStart() {
       if (cur.dirty || subDirty()) dialog('切换主体预设？', '换了之后，现在还没保存的改动会丢掉。', [{ text: '取消' }, { text: '放弃改动并切换', primary: true, fn: run }]);
       else run();
     }
-    dialog('切换主体预设', '点一个次体预设，它会变成主体预设，现在的主体「' + cur.main + '」会变成次体预设。', cur.subs.map(function (nm) { return { text: nm, fn: function () { go(nm); } }; }).concat([{ text: '取消' }]));
+    var dd, list = h('div', { class: 'pst-plist', style: 'max-height:55vh;overflow-y:auto;overscroll-behavior:contain;margin-top:6px' });
+    function row(nm, isCur) {
+      var n = DB && DB.map && DB.map[nm] ? DB.map[nm].prompts.length : '';
+      return h('button', { class: 'pst-pi' + (isCur ? ' on' : ''), onclick: function () { if (isCur) return; dd.remove(); go(nm); } }, [
+        h('span', { class: 'ck', text: isCur ? '✓' : '' }), h('span', { class: 'nm', text: nm }), h('span', { class: 'ct', text: isCur ? '当前主体' : (n !== '' ? n + ' 条' : '') })]);
+    }
+    list.appendChild(row(cur.main, true));
+    cur.subs.forEach(function (nm) { list.appendChild(row(nm, false)); });
+    dd = dialog('切换主体预设', '点一个预设，它就变成主体预设，现在的主体会变成次体预设。', [], list);
+    var hh = dd.querySelector('h3'); hh.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 10px';
+    hh.appendChild(h('button', { class: 'pst-ib', html: SVG.close, title: '关闭', onclick: function () { dd.remove(); } }));
+    var rw = dd.querySelector('.pst-dr'); if (rw) rw.style.display = 'none';
   }
   function backToPick() {
     var main = S && S.main, drs = wLoad('stdrafts', {}), has = !!(drs && main && drs[main]);
