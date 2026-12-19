@@ -275,8 +275,7 @@ function pstStart() {
   var THEME_TAB = 'look';
   function themeDialog() {
     var secs = [['look', '外观', lookSection]];
-    if (S && S.mode === 'write') secs.push(['wlib', '预设库', wlibSection]);
-    if (!S || S.mode === 'edit') secs.push(['native', '原生界面', nativeSection]);
+    secs.push(['native', '原生界面', nativeSection]); secs.push(['wlib', '预设库', wlibSection]);
     secs.push(['ai', 'AI小助手', aiSettingsSection]); secs.push(['vars', '变量模板', varTplSection]);
     if (!secs.some(function (x) { return x[0] === THEME_TAB; })) THEME_TAB = 'look';
     var bar = h('div', { class: 'pst-tabs' }), pane = h('div', { style: 'flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:14px 14px 18px' });
@@ -840,7 +839,7 @@ function pstStart() {
   async function showSetup() {
     S = null; SUBW = {}; TABS.stitch = null;
     var view = h('div', { class: 'pst-view' }), body = h('div', { class: 'pst-body1' });
-    view.appendChild(h('div', { class: 'pst-hdr' }, [h('div', { class: 'pst-ttl', text: '预设缝缝器 🧵' }), h('button', { class: 'pst-ib', text: '🔄', title: '重新读取预设', onclick: function () { DB = null; showSetup(); } }), h('button', { class: 'pst-ib', text: '💡', title: '缝预设小tips（个人经验也可能有不足之处）', onclick: openTutorial }), themeBtn(), h('button', { class: 'pst-ib', html: SVG.close, onclick: closeApp })]));
+    view.appendChild(h('div', { class: 'pst-hdr' }, [h('div', { class: 'pst-ttl', text: '预设缝缝器 🧵' }), h('button', { class: 'pst-ib', text: '🔄', title: '重新读取预设', onclick: function () { DB = null; showSetup(); } }), h('button', { class: 'pst-ib', text: '💡', title: '缝预设小tips（个人经验也可能有不足之处）', onclick: openTutorial }), (HOME ? null : themeBtn()), h('button', { class: 'pst-ib', html: SVG.close, onclick: closeApp })]));
     if (HOME) view.appendChild(tabBar('stitch'));
     view.appendChild(body); setView(view);
     body.appendChild(h('div', { class: 'pst-sec', text: '正在读取酒馆里的预设…' }));
@@ -872,7 +871,9 @@ function pstStart() {
         var mainBox = h('div', { class: 'pst-plist' });
         body.appendChild(h('div', { class: 'pst-step', html: '第一步：选中主体预设<small>（需要被修改和使用的；点一下就会自动进入第二步）</small>' }));
         DB.ok.forEach(function (n) {
-          mainBox.appendChild(pitem(n, false, '', function () { sel.main = n; sel.subs = sel.subs.filter(function (x) { return x !== n; }); stage = 2; draw(); }));
+          var mi = pitem(n, false, n === last.main ? ' on' : '', function () { sel.main = n; sel.subs = sel.subs.filter(function (x) { return x !== n; }); stage = 2; draw(); });
+          if (n === last.main) { var ctx = mi.querySelector('.ct'); if (ctx) ctx.textContent = '上次的主体 · ' + ctx.textContent; var ck = mi.querySelector('.ck'); if (ck) ck.textContent = ''; }
+          mainBox.appendChild(mi);
         });
         body.appendChild(pfilter(mainBox));
         body.appendChild(mainBox);
@@ -914,6 +915,22 @@ function pstStart() {
     undoStack = []; redoStack = [];
     buildView();
   }
+  /* 缝预设界面：点顶部预设名，把某个次体预设换成主体，原来的主体变成次体 */
+  function swapMainDialog() {
+    if (!S || S.mode !== 'stitch' || !S.subs.length) return;
+    var cur = S;
+    function go(nm) {
+      var ns = cur.subs.slice(); ns[ns.indexOf(nm)] = cur.main;
+      var run = function () { lsSet('sel', { main: nm, subs: ns }); startEdit(nm, ns, 'stitch'); };
+      if (cur.dirty || subDirty()) dialog('切换主体预设？', '换了之后，现在还没保存的改动会丢掉。', [{ text: '取消' }, { text: '放弃改动并切换', primary: true, fn: run }]);
+      else run();
+    }
+    dialog('切换主体预设', '点一个次体预设，它会变成主体预设，现在的主体「' + cur.main + '」会变成次体预设。', cur.subs.map(function (nm) { return { text: nm, fn: function () { go(nm); } }; }).concat([{ text: '取消' }]));
+  }
+  function backToPick() {
+    if (S && (S.dirty || subDirty())) dialog('回到第一步？', '现在还没保存的改动会丢掉。', [{ text: '取消' }, { text: '放弃改动并回去', primary: true, fn: function () { showSetup(); } }]);
+    else showSetup();
+  }
   function buildView() {
     var main = S.main, edit = S.mode === 'edit', write = S.mode === 'write';
     var view = h('div', { class: 'pst-view' });
@@ -924,7 +941,7 @@ function pstStart() {
       S.rolePos = S.rolePos === 'top' ? 'bottom' : 'top'; lsSet('rolepos', S.rolePos); render(); } });
     var hk = [
       h('button', { class: 'pst-ib', html: SVG.back, onclick: function () { if (S.mode === 'write' || S.mode === 'edit' || S.dirty || subDirty()) closeApp(); else showSetup(); } }),
-      write ? h('div', { class: 'pst-ttl', role: 'button', title: '点击改名', text: '✍️ ' + main, onclick: wRename }) : h('div', { class: 'pst-ttl', text: main }), UI.undo, UI.redo].concat(write ? [h('button', { class: 'pst-ib', text: '🔀', title: '切换预设', onclick: wSwitchDialog })] : [], [themeBtn()]);
+      write ? h('div', { class: 'pst-ttl', role: 'button', title: '点击改名', text: '✍️ ' + main, onclick: wRename }) : (edit ? h('div', { class: 'pst-ttl', text: main }) : h('div', { class: 'pst-ttl', role: 'button', title: '点击切换主体预设', text: main, onclick: swapMainDialog })), UI.undo, UI.redo].concat(write ? [h('button', { class: 'pst-ib', text: '🔀', title: '切换预设', onclick: wSwitchDialog })] : [], (!edit && !write) ? [h('button', { class: 'pst-ib', text: '⟲', title: '回到第一步：重新选主体预设', onclick: backToPick })] : [], (edit ? [themeBtn()] : []));
     if (edit) { hk.push(h('button', { class: 'pst-ib', html: SVG.more, onclick: function (e) { topMenu(e.currentTarget); } })); hk.push(h('button', { class: 'pst-pb', text: '保存', onclick: saveCurrent })); }
     else if (write) hk.push(h('button', { class: 'pst-pb', text: '保存', onclick: saveWrite }));
     else hk.push(h('button', { class: 'pst-pb', text: '保存', onclick: saveChoice }));
@@ -941,7 +958,7 @@ function pstStart() {
       h('div', { class: 'pst-pn', style: 'padding:0;flex:1;min-width:0;font-size:13px', text: '✍️ 最下面可以写正则和脚本；点标题改名。' }),
       tkChip()]));
     if (!edit && !write) view.appendChild(h('div', { style: 'display:flex;align-items:center;gap:8px;padding:6px 10px 6px 14px;border-bottom:1px solid var(--bd)' }, [
-      h('div', { class: 'pst-pn', style: 'padding:0;flex:1;min-width:0;font-size:13px', text: '点击🧵按钮进行预设或者世界书去缝，正则脚本缝合在最底部。' })]));
+      h('div', { class: 'pst-pn', style: 'padding:0;flex:1;min-width:0;font-size:13px', text: '点击🧵按钮进行预设或者世界书去缝，正则脚本缝合在最底部。点顶部预设名可切换主体预设，⟲ 回到第一步。' })]));
     view.appendChild(UI.list);
     if (write) bindSwipe(UI.list);
     setView(view); render();
@@ -2308,15 +2325,15 @@ function pstStart() {
     if (S) { buildView(); updateUndo(); }
   }
   function wSwitchTo(raw, name) {
-    function go() { closeLayers(); startWriteFrom(raw, name); wSaveDraft(true); toast('已切换到「' + name + '」'); }
-    if (S && S.dirty) dialog('当前内容还没保存', '切换后，现在写的内容会丢掉（除非你先存草稿或保存）。确定切换吗？', [{ text: '取消' }, { text: '切换', primary: true, fn: function () { setTimeout(go, 0); } }]);
+    function go() { closeLayers(); if (S && S.mode !== 'write') stashCur(); startWriteFrom(raw, name); wSaveDraft(true); toast('已切换到「' + name + '」'); }
+    if (S && S.mode === 'write' && S.dirty) dialog('当前内容还没保存', '切换后，现在写的内容会丢掉（除非你先存草稿或保存）。确定切换吗？', [{ text: '取消' }, { text: '切换', primary: true, fn: function () { setTimeout(go, 0); } }]);
     else go();
   }
   function wlibSection() {
     var wrap = h('div', { style: 'display:flex;flex-direction:column;gap:8px' });
     function draw() {
       wrap.innerHTML = '';
-      wrap.appendChild(setNote('写预设界面里保存到「我的预设库」的预设都在这里。存在这台设备的浏览器里。'));
+      wrap.appendChild(setNote('写新预设界面里保存到「我的预设库」的预设都在这里（点「切换」会跳到写新预设界面）。存在这台设备的浏览器里。'));
       wrap.appendChild(h('button', { class: 'pst-gb', style: 'align-self:flex-start', text: '＋ 新建空白预设', onclick: function () { wSwitchTo(wTemplate(), '新预设'); } }));
       var lib = wLib();
       if (!lib.length) wrap.appendChild(setNote('（还没有保存过）'));
