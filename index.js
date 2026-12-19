@@ -3526,63 +3526,124 @@ var PST_STITCH_JUDGE = [
       aiQuickRun({ ico: '🧱', name: '搭预设框架', text: AI_QT_FRAME.split('\n先读')[0] + '\n先读缝合规则和知识库里的「预设条目分区与命名规范」，然后直接搭，不用再问我。\n【只搭我勾选的这些类型，没勾的不要建】' + picked.join('、') + '。酒馆自带的资料位保持原样，不要新建。\n' + how + '\n· 标题文字控制在 2 到 10 个字（图标和线条符号不算）。' + (r ? '\n【我对题材、命名、图标、颜色、基调、线条的要求（优先于上面的默认写法；我给的线条示例可以照着用）】\n' + r : '') });
     } }]);
   }
-  /* 变量检查：程序直接扫，几秒出结果，不调用 AI */
+  /* 变量快速检查：程序直接扫，不调用 AI。凡是带 setvar / addvar / getvar 字样的地方都会看（包括花括号、冒号写错的），关着的条目也一起看 */
   function aiVarScan() {
     var N = function (n) { return String(n).replace(/[\s　]+/g, '').normalize('NFKC').toLowerCase(); };
-    var ev = [], used = {};
+    var bad = [], seenBad = {}, mac = [], entN = {};
+    function addBad(t) { if (!seenBad[t]) { seenBad[t] = 1; bad.push(t); } }
     S.used.forEach(function (it, i) {
       if (it.p.marker) return;
-      var en = tkOn(it), nm = '#' + (i + 1) + '「' + (cleanName(it.p.name) || '未命名') + '」' + (en ? '' : '（已关闭）');
-      tkParse(String(it.p.content || '')).forEach(function (q) { if (q.k !== 'text') ev.push({ k: q.k, name: q.name, gl: q.gl, blank: q.k !== 'get' && !String(q.content || '').trim(), en: en, at: nm, i: i }); });
-    });
-    var out = [], seenMsg = {};
-    function add(t) { if (!seenMsg[t]) { seenMsg[t] = 1; out.push(t); } }
-    var onEv = ev.filter(function (e) { return e.en; }), names = {};
-    ev.forEach(function (e) { names[e.name] = 1; });
-    onEv.forEach(function (e, x) {
-      var before = onEv.slice(0, x), after = onEv.slice(x + 1);
-      if (e.k === 'get') {
-        var setBefore = before.some(function (b) { return b.k !== 'get' && b.name === e.name; });
-        if (!setBefore) {
-          if (after.some(function (b) { return b.k !== 'get' && b.name === e.name; })) add('⚠ ' + e.at + ' 的 {{getvar::' + e.name + '}} 在对应的 set 前面，读不到（get 要放在 set 后面）');
-          else {
-            var like = ev.filter(function (b) { return b.k !== 'get' && b.name !== e.name && N(b.name) === N(e.name); })[0]; like = like && like.name;
-            var off = ev.filter(function (b) { return !b.en && b.k !== 'get' && b.name === e.name; })[0];
-            if (off) add('⚠ ' + e.at + ' 的 {{getvar::' + e.name + '}} 对应的 set 在已关闭的条目 ' + off.at + ' 里，读不到');
-            else if (like) add('⚠ ' + e.at + ' 的 {{getvar::' + e.name + '}} 和 set 的名字「' + like + '」只差空格或全半角，要写得一模一样');
-            else add('✗ ' + e.at + ' 的 {{getvar::' + e.name + '}} 找不到任何 set（名字对不上或没写 set）');
-          }
+      var t = String(it.p.content || ''), en = tkOn(it);
+      var at = '#' + (i + 1) + '「' + (cleanName(it.p.name) || '未命名') + '」' + (en ? '' : '（已关闭）');
+      var re = /(set|add|get)(global)?var/gi, m;
+      while ((m = re.exec(t))) {
+        var kind = m[1].toLowerCase(), gl = !!m[2], p = m.index, q = p + m[0].length;
+        var base = Math.max(0, p - 20), mm = /(\{+)\s*$/.exec(t.slice(base, p)), br = mm ? mm[1].length : 0;
+        var rest = t.slice(q), snip = t.slice(Math.max(0, p - 2), Math.min(t.length, p + 28)).replace(/\s+/g, ' ');
+        if (br === 0 && !/^\s*[:：]/.test(rest)) continue;   /* 只是文字里提到这个词，不是在写变量 */
+        var tag = at + ' 的「…' + snip + '…」';
+        if (br === 0) { addBad('✗ ' + tag + ' 前面缺了 {{，不会被当成变量'); continue; }
+        if (br === 1) { addBad('✗ ' + tag + ' 前面只有一个 {，要写两个 {{'); continue; }
+        if (!/^::/.test(rest)) {
+          addBad('✗ ' + tag + (/^\s*:[^:]/.test(rest) || /^:$/.test(rest) ? ' 冒号只写了一个，要写 ::' : /^\s*：/.test(rest) ? ' 用了全角冒号，要写半角 ::' : ' 后面没有 ::'));
+          continue;
         }
-      } else if (e.k === 'add') {
-        if (!before.some(function (b) { return b.k === 'set' && b.name === e.name; })) add('⚠ ' + e.at + ' 的 {{addvar::' + e.name + '}} 前面没有 setvar 打底（先放一条空的 {{setvar::' + e.name + ':: }}）');
-      } else if (e.k === 'set' && !e.blank) {
-        if (!after.some(function (b) { return b.k === 'get' && b.name === e.name; })) add('⚠ ' + e.at + ' 的 {{setvar::' + e.name + '::…}} 后面没有 get 读它，这段内容不会发出去');
-        var nextSet = null, nextGet = null;
-        for (var y = 0; y < after.length; y++) { var a = after[y]; if (a.name !== e.name) continue; if (a.k === 'get' && !nextGet) nextGet = y; if (a.k === 'set' && !nextSet && nextSet !== 0) nextSet = y; }
-        if (nextSet !== null && (nextGet === null || nextSet < nextGet) && !after[nextSet].blank) add('⚠ ' + e.at + ' 的 {{setvar::' + e.name + '}} 在被读取之前，又被 ' + after[nextSet].at + ' 重新 set 覆盖了');
+        var open = base + mm.index + mm[1].length - 2, j = open, d = 0, end = -1;
+        while (j < t.length) { if (t.substr(j, 2) === '{{') { d++; j += 2; } else if (t.substr(j, 2) === '}}') { d--; j += 2; if (!d) { end = j; break; } } else j++; }
+        if (end < 0) { addBad('✗ ' + tag + ' 找不到配对的结尾 }}（是不是少写了花括号？）'); continue; }
+        var inner = t.slice(open + 2, end - 2), m2 = /^\s*(set|add|get)(?:global)?var::/i.exec(inner);
+        if (!m2) { addBad('✗ ' + tag + ' 写法不对，{{ 和变量宏名字之间不能夹别的字'); continue; }
+        var body = inner.slice(m2[0].length), name, content = '';
+        if (kind === 'get') {
+          if (body.indexOf('::') >= 0) addBad('✗ ' + tag + ' 名字后面多了 ::，getvar 只写 {{getvar::变量名}}');
+          name = body.split('::')[0].trim();
+        } else {
+          var x = body.indexOf('::');
+          if (x < 0) { addBad('✗ ' + tag + ' 缺少第二个 ::，要写成 {{' + kind + 'var::变量名::内容}}'); continue; }
+          name = body.slice(0, x).trim(); content = body.slice(x + 2);
+        }
+        if (!name) { addBad('✗ ' + tag + ' 变量名是空的'); continue; }
+        if (/[：{}]/.test(name)) { addBad('✗ ' + tag + ' 变量名里混进了全角冒号或花括号：「' + name + '」'); continue; }
+        mac.push({ k: kind, name: name, content: content, blank: kind !== 'get' && !content.trim(), gl: gl, en: en, at: at, i: i, x: mac.length });
+        entN[i] = 1;
       }
     });
-    Object.keys(names).forEach(function (n) {
-      var g = ev.filter(function (e) { return e.name === n; }), hasG = g.some(function (e) { return e.gl; }), hasL = g.some(function (e) { return !e.gl; });
-      if (hasG && hasL) add('⚠ 变量「' + n + '」同时用了全局（xxxglobalvar）和本地写法，会读不到');
+    var by = {}, names = [];
+    mac.forEach(function (e) { if (!by[e.name]) { by[e.name] = []; names.push(e.name); } by[e.name].push(e); });
+    /* 顶部清空条目：空值 set 最多的那一条 */
+    var bc = {}, topI = -1, best = 0;
+    mac.forEach(function (e) { if (e.blank && e.k === 'set') { bc[e.i] = (bc[e.i] || 0) + 1; if (bc[e.i] > best) { best = bc[e.i]; topI = e.i; } } });
+    var warn = [], info = [];
+    function names2(list) { return list.slice(0, 30).join('、') + (list.length > 30 ? '…等 ' + list.length + ' 个' : ''); }
+    var norm = {};
+    names.forEach(function (n) { (norm[N(n)] = norm[N(n)] || []).push(n); });
+    Object.keys(norm).forEach(function (k) { if (norm[k].length > 1) addBad('✗ 变量名「' + norm[k].join('」和「') + '」只差空格、大小写或全半角，要写得一模一样'); });
+    function like(n) { var o = (norm[N(n)] || []).filter(function (z) { return z !== n; })[0]; return o ? '（和「' + o + '」只差空格或全半角）' : ''; }
+    var noGet = [], noSet = [], noClear = [], dupClear = [], notTop = [], orderClr = [], addNoBase = [], getFirst = [], noContent = [], closedGet = [], mixGl = [];
+    names.forEach(function (n) {
+      var l = by[n], sets = l.filter(function (e) { return e.k === 'set' && !e.blank; }), adds = l.filter(function (e) { return e.k === 'add'; }), blanks = l.filter(function (e) { return e.k === 'set' && e.blank; }), gets = l.filter(function (e) { return e.k === 'get'; });
+      var carry = sets.concat(adds);
+      if (l.some(function (e) { return e.gl; }) && l.some(function (e) { return !e.gl; })) mixGl.push(n);
+      if (gets.length && !carry.length && !blanks.length) { noSet.push(n + '（get 在 ' + gets[0].at + '）' + like(n)); return; }
+      if (gets.length && !carry.length && blanks.length) { noContent.push(n + '（有清空和 get，但没有条目往里 set 内容）'); return; }
+      if (!carry.length) { if (blanks.length) noContent.push(n + '（只有清空声明，没有条目 set 它' + (gets.length ? '' : '，也没人 get') + '）'); return; }
+      var firstC = carry.slice().sort(function (a, b) { return a.x - b.x; })[0];
+      if (!gets.length) noGet.push(n + '（set 在 ' + firstC.at + '）' + like(n));
+      else {
+        if (gets.every(function (g) { return !g.en; })) closedGet.push(n);
+        if (gets.every(function (g) { return g.x < firstC.x; })) getFirst.push(n + '（get 在 ' + gets[0].at + '，set 在 ' + firstC.at + '）');
+      }
+      if (!blanks.length) noClear.push(n + like(n));
+      else if (blanks.length > 1) dupClear.push(n + ' ×' + blanks.length + '（' + blanks.map(function (b) { return b.at; }).join('、') + '）');
+      else {
+        if (topI >= 0 && blanks[0].i !== topI) notTop.push(n + '（清空在 ' + blanks[0].at + '）');
+        if (blanks[0].x > firstC.x) orderClr.push(n + '（清空在 ' + blanks[0].at + '，set 在 ' + firstC.at + '）');
+      }
+      var firstBase = l.filter(function (e) { return e.k === 'set'; }).sort(function (a, b) { return a.x - b.x; })[0];
+      if (adds.length && (!firstBase || firstBase.x > adds[0].x)) addNoBase.push(n + '（addvar 在 ' + adds[0].at + '）');
     });
-    ev.forEach(function (e) { if (!e.en && e.k === 'get' && !onEv.some(function (b) { return b.k === 'get' && b.name === e.name; })) return; });
-    var nSet = Object.keys(names).length, nEnt = {}; ev.forEach(function (e) { nEnt[e.i] = 1; });
-    var head = '🔣 变量检查（程序直接扫的，没调用 AI）：共 ' + Object.keys(nEnt).length + ' 条含变量的条目，' + nSet + ' 个变量名，只看已开启的条目。\n';
-    if (!ev.length) return head + '没有找到 setvar / addvar / getvar。';
-    return head + (out.length ? '发现 ' + out.length + ' 个问题：\n' + out.slice(0, 40).join('\n') + (out.length > 40 ? '\n…还有 ' + (out.length - 40) + ' 个没列出' : '') + '\n\n想让我改，直接说「改吧」；也可以告诉我只改哪几个。' : '✅ 没发现问题：每个 get 都能读到前面对应的 set，名字一致。');
+    if (mixGl.length) warn.push('⚠ 这些变量同时用了全局（xxxglobalvar）和本地写法，会读不到：' + names2(mixGl));
+    if (noClear.length) warn.push('⚠ ' + (topI < 0 ? '预设里没有找到清空变量条目（最顶部放一条，每个变量一行 {{setvar::变量名:: }}）。' : '顶部清空条目 ' + S.used[topI].p.name + ' 里缺这些变量的空值声明（要写成 {{setvar::变量名:: }}）：') + (topI < 0 ? '需要登记的变量：' : '') + names2(noClear));
+    if (dupClear.length) warn.push('⚠ 这些变量的清空声明重复了，应该只留一处：' + dupClear.join('；'));
+    if (notTop.length) warn.push('⚠ 这些变量的清空声明不在顶部清空条目里：' + notTop.join('；'));
+    if (orderClr.length) warn.push('⚠ 清空声明排在 set 后面，会把内容清掉，要放到 set 前面：' + orderClr.join('；'));
+    if (noGet.length) warn.push('⚠ 这些变量有 set，但整个预设里没有 {{getvar::名}} 去读它：' + noGet.join('；'));
+    if (noSet.length) warn.push('⚠ 这些变量有 get，但找不到任何 set：' + noSet.join('；'));
+    if (getFirst.length) warn.push('⚠ get 排在所有 set 前面，读不到：' + getFirst.join('；'));
+    if (addNoBase.length) warn.push('⚠ addvar 前面没有 setvar 打底：' + addNoBase.join('；'));
+    if (noContent.length) warn.push('⚠ ' + noContent.join('；'));
+    if (topI >= 0 && !S.used[topI].p.marker && !tkOn(S.used[topI])) warn.push('⚠ 顶部清空条目 #' + (topI + 1) + ' 现在是关着的，变量不会被清空，记得开启');
+    if (closedGet.length) info.push('ℹ 这些变量的 get 条目现在是关着的，所以它们的 set 现在发不出去（这不算错，要用时把 get 条目开启即可）：' + names2(closedGet));
+    var head = '🔣 快速检查（程序直接扫的，没调用 AI；关着的条目也一起看，不会因为条目关着就当成错）：共 ' + Object.keys(entN).length + ' 条含变量的条目，' + names.length + ' 个变量名。\n检查：变量宏的写法，以及每个变量名的三处对应（顶部清空 {{setvar::名:: }}、中间 set、尾部 {{getvar::名}}）。\n';
+    if (!mac.length && !bad.length) return head + '没有找到 setvar / addvar / getvar。';
+    var parts = [];
+    if (bad.length) parts.push('写法有问题 ' + bad.length + ' 处：\n' + bad.slice(0, 40).join('\n') + (bad.length > 40 ? '\n…还有 ' + (bad.length - 40) + ' 处没列出' : ''));
+    if (warn.length) parts.push('对应有问题：\n' + warn.join('\n'));
+    if (info.length) parts.push(info.join('\n'));
+    if (!bad.length && !warn.length) return head + '✅ 没发现问题：写法都对，每个变量的清空、set、get 三处都对得上。' + (info.length ? '\n\n' + info.join('\n') : '');
+    return head + '\n' + parts.join('\n\n') + '\n\n想让我改，直接说「改吧」；也可以告诉我只改哪几个。';
   }
   function aiVarPick() {
     var m = aiModal('🔣 检查变量');
+    var hh = m.d.querySelector('h3'); hh.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 10px';
+    hh.appendChild(h('button', { class: 'pst-ib', html: SVG.close, title: '关闭', onclick: function () { m.d.remove(); } }));
     var opts = [['变量检查', '请帮我检查变量和宏，只检查、先不要改。先读缝合规则，再在读取范围内读取所有已启用条目的正文，然后逐项核对：1）只 set 没有 get（定义了没人读）；2）有 get 找不到 set（没定义）；3）addvar 之前没有空 setvar 打底；4）同名变量被多处 set 互相覆盖；5）变量名在 set / add / get 之间写得不一致（含全半角、空格）；6）get 出现在 set 之前；7）本地与全局变量（xxxglobalvar）混用；最后列出问题清单，我确认后你再改。'], ['宏检查', '请检查已启用条目里的宏（{{user}}、{{char}}、{{lastUserMessage}}、{{random::}}、{{roll::}}、{{time}} 等）的拼写、参数和花括号。写对的一个字都不要动；只有确实写错的才给操作单，只改出错的那一处，不顺手润色或调整别的内容。拿不准的只列出来问我，不要改。全部正确就直接说没问题。这个任务不需要查知识库，也不需要读任何规则，直接根据目录和条目正文来做。']];
-    var boxes = opts.map(function (o, i) { var cb = h('input', { type: 'checkbox' }); m.body.appendChild(h('label', { style: 'display:flex;gap:8px;align-items:center;padding:6px 0' }, [cb, h('span', { text: o[0] + (i === 0 ? '（程序直接检查，秒出）' : '') })])); return cb; });
-    aiBtns(m.row, [{ text: '关闭', fn: function () { m.d.remove(); } }, { text: '开始检查', primary: true, fn: function () {
-      var p = opts.filter(function (o, i) { return i > 0 && boxes[i].checked; }), local = boxes[0].checked;
-      if (!p.length && !local) { toast('至少选一项'); return; }
-      m.d.remove();
-      if (local) { AI.msgs.push({ role: 'assistant', text: aiVarScan(), histText: '' }); aiRender(); }
-      if (p.length) aiQuickRun({ ico: '🔣', noKb: true, name: p.map(function (o) { return o[0]; }).join(' + '), text: p.map(function (o) { return o[1]; }).join('\n\n') });
-    } }]);
+    var boxes = opts.map(function (o) { var cb = h('input', { type: 'checkbox' }); m.body.appendChild(h('label', { style: 'display:flex;gap:8px;align-items:center;padding:6px 0' }, [cb, h('span', { text: o[0] })])); return cb; });
+    boxes[0].checked = true;
+    aiBtns(m.row, [
+      { text: '小嘎巴检查', fn: function () {
+        var p = opts.filter(function (o, i) { return boxes[i].checked; });
+        if (!p.length) { toast('至少选一项'); return; }
+        m.d.remove();
+        aiQuickRun({ ico: '🔣', noKb: !boxes[0].checked, name: p.map(function (o) { return o[0]; }).join(' + '), text: p.map(function (o) { return o[1]; }).join('\n\n') });
+      } },
+      { text: '快速检查', primary: true, fn: function () {
+        if (!boxes[0].checked) { toast('快速检查只能查变量：请勾上「变量检查」；宏检查请点「小嘎巴检查」'); return; }
+        m.d.remove();
+        AI.msgs.push({ role: 'assistant', text: aiVarScan(), histText: '' }); aiRender();
+        if (boxes[1].checked) aiQuickRun({ ico: '🔣', noKb: true, name: opts[1][0], text: opts[1][1] });
+      } }
+    ]);
   }
   function aiSwitchPick() {
     var m = aiModal('🎛 条目单多选方案'), ctrl = null, sess = S, items = S.used.concat(S.unused).filter(function (it) { return !it.p.marker && String(it.p.content || '').trim(); });
