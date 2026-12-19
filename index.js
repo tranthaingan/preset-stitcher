@@ -487,7 +487,6 @@ function pstStart() {
     ROOT.appendChild(d);
     return d;
   }
-  function openStitch() { applyTheme(); ROOT.classList.add('on'); showSetup(); }
   function shell(title) {
     var view = h('div', { class: 'pst-view' }), body = h('div', { class: 'pst-body1' });
     view.appendChild(h('div', { class: 'pst-hdr' }, [h('div', { class: 'pst-ttl', text: title }), themeBtn(), h('button', { class: 'pst-ib', html: SVG.close, onclick: closeApp })]));
@@ -511,8 +510,35 @@ function pstStart() {
     } catch (e) {}
     return raw;
   }
-  async function openEdit() {
-    applyTheme(); ROOT.classList.add('on'); S = null; STASH.stitch = null;
+  /* 酒馆里只有一个入口：进去后顶部三个标签（当前启用预设 / 缝预设 / 写新预设），点到哪个才加载哪个 */
+  function openEdit() { applyTheme(); ROOT.classList.add('on'); HOME = true; TABS = { edit: null, stitch: null, write: TABS.write }; loadEditTab(); }
+  function openStitch() { applyTheme(); ROOT.classList.add('on'); HOME = true; S = null; TABS = { edit: null, stitch: null, write: TABS.write }; showSetup(); }
+  function tabBar(cur) {
+    return h('div', { class: 'pst-tabs' }, [['edit', '当前启用预设'], ['stitch', '缝预设'], ['write', '写新预设']].map(function (d) {
+      return h('button', { class: 'pst-tab' + (cur === d[0] ? ' on' : ''), text: d[1], onclick: function () { switchTab(d[0]); } });
+    }));
+  }
+  function stashCur() {
+    if (!S) return;
+    if (S.mode === 'write') wSaveDraft(true);
+    endEditSession();
+    TABS[S.mode] = { S: S, u: undoStack, r: redoStack, sub: SUBW };
+  }
+  function restoreTab(t) { S = t.S; undoStack = t.u; redoStack = t.r; SUBW = t.sub || {}; buildView(); updateUndo(); }
+  function switchTab(key) {
+    var cur = S ? S.mode : 'stitch'; if (cur === key) return;
+    stashCur();
+    if (key === 'edit') { if (TABS.edit && TABS.edit.S) restoreTab(TABS.edit); else { S = null; loadEditTab(); } return; }
+    if (key === 'write') {
+      if (TABS.write && TABS.write.S) { restoreTab(TABS.write); return; }
+      var d = wLoad('wdraft', null);
+      if (d && d.raw && Array.isArray(d.raw.prompts)) startWriteFrom(d.raw, d.name || '新预设'); else startWriteFrom(wTemplate(), '新预设');
+      return;
+    }
+    if (TABS.stitch && TABS.stitch.S) restoreTab(TABS.stitch); else { S = null; showSetup(); }
+  }
+  async function loadEditTab() {
+    S = null; TABS.edit = null;
     var body = shell('✏️ 酒馆当前预设编辑');
     body.appendChild(h('div', { class: 'pst-sec', text: '正在读取酒馆当前选中的预设…' }));
     try {
@@ -524,12 +550,12 @@ function pstStart() {
       startEdit(name, [], 'edit', overlayLive(clone(DB.map[name])));
     } catch (e) {
       body.innerHTML = ''; body.appendChild(h('div', { class: 'pst-err', text: '读取失败：' + (e && e.message || e) }));
-      body.appendChild(h('button', { class: 'pst-gb', text: '重试', onclick: openEdit }));
+      body.appendChild(h('button', { class: 'pst-gb', text: '重试', onclick: loadEditTab }));
     }
   }
   function reloadEdit() {
-    if (S && S.dirty) dialog('放弃改动？', '重新读取会丢掉现在没保存的改动。', [{ text: '取消' }, { text: '放弃并重新读取', primary: true, fn: function () { openEdit(); } }]);
-    else openEdit();
+    if (S && S.dirty) dialog('放弃改动？', '重新读取会丢掉现在没保存的改动。', [{ text: '取消' }, { text: '放弃并重新读取', primary: true, fn: function () { loadEditTab(); } }]);
+    else loadEditTab();
   }
   function topMenu(btn) { if (btn && btn.__closedAt && Date.now() - btn.__closedAt < 600) { btn.__closedAt = 0; return; }
     closeLayers();
@@ -691,11 +717,14 @@ function pstStart() {
     } catch (e) { Sx.dirty = true; if (!ROOT.classList.contains('on')) { try { P.toastr.error(String(e && e.message || e), '预设缝缝器：保存失败，改动没存上', { timeOut: 15000 }); } catch (x) {} } dialog('保存失败', String(e && e.message || e), [{ text: '好', primary: true }]); }
   }
   function closeApp() {
-    if (S && (S.dirty || subDirty())) {
-      dialog('有改动还没保存', '现在退出会丢掉这些改动。', [{ text: '继续编辑' }, { text: '放弃并退出', primary: true, fn: function () { S = null; ROOT.classList.remove('on'); } }]);
-      return;
+    var dirty = !!(S && S.mode !== 'write' && (S.dirty || subDirty()));
+    ['edit', 'stitch'].forEach(function (k) { var t = TABS[k]; if (t && t.S && t.S !== S && t.S.dirty) dirty = true; });
+    function out() {
+      if (S && S.mode === 'write') { wSaveDraft(true); TABS.write = { S: S, u: undoStack, r: redoStack }; }
+      S = null; HOME = false; ROOT.classList.remove('on');
     }
-    S = null; ROOT.classList.remove('on');
+    if (dirty) dialog('有改动还没保存', '现在退出会丢掉这些改动。', [{ text: '继续编辑' }, { text: '放弃并退出', primary: true, fn: out }]);
+    else out();
   }
 
 
@@ -809,9 +838,10 @@ function pstStart() {
 
   /* ---------- 开始页：选主体 / 次体 ---------- */
   async function showSetup() {
-    S = null; SUBW = {};
+    S = null; SUBW = {}; TABS.stitch = null;
     var view = h('div', { class: 'pst-view' }), body = h('div', { class: 'pst-body1' });
     view.appendChild(h('div', { class: 'pst-hdr' }, [h('div', { class: 'pst-ttl', text: '预设缝缝器 🧵' }), h('button', { class: 'pst-ib', text: '🔄', title: '重新读取预设', onclick: function () { DB = null; showSetup(); } }), h('button', { class: 'pst-ib', text: '💡', title: '缝预设小tips（个人经验也可能有不足之处）', onclick: openTutorial }), themeBtn(), h('button', { class: 'pst-ib', html: SVG.close, onclick: closeApp })]));
+    if (HOME) view.appendChild(tabBar('stitch'));
     view.appendChild(body); setView(view);
     body.appendChild(h('div', { class: 'pst-sec', text: '正在读取酒馆里的预设…' }));
     if (!DB && warmP) { try { await warmP; } catch (e) {} }
@@ -893,23 +923,21 @@ function pstStart() {
     UI.rp = h('button', { class: 'pst-gb', style: 'height:34px;padding:0 10px;font-size:12px', text: '', onclick: function () {
       S.rolePos = S.rolePos === 'top' ? 'bottom' : 'top'; lsSet('rolepos', S.rolePos); render(); } });
     var hk = [
-      h('button', { class: 'pst-ib', html: SVG.back, onclick: function () { if (S.mode === 'write') { if (wHomeEdit()) { leaveWrite(); closeApp(); } else leaveWrite(); return; } if (S.mode === 'edit' || S.dirty || subDirty()) closeApp(); else showSetup(); } }),
+      h('button', { class: 'pst-ib', html: SVG.back, onclick: function () { if (S.mode === 'write' || S.mode === 'edit' || S.dirty || subDirty()) closeApp(); else showSetup(); } }),
       write ? h('div', { class: 'pst-ttl', role: 'button', title: '点击改名', text: '✍️ ' + main, onclick: wRename }) : h('div', { class: 'pst-ttl', text: main }), UI.undo, UI.redo].concat(write ? [h('button', { class: 'pst-ib', text: '🔀', title: '切换预设', onclick: wSwitchDialog })] : [], [themeBtn()]);
     if (edit) { hk.push(h('button', { class: 'pst-ib', html: SVG.more, onclick: function (e) { topMenu(e.currentTarget); } })); hk.push(h('button', { class: 'pst-pb', text: '保存', onclick: saveCurrent })); }
     else if (write) hk.push(h('button', { class: 'pst-pb', text: '保存', onclick: saveWrite }));
     else hk.push(h('button', { class: 'pst-pb', text: '保存', onclick: saveChoice }));
     view.appendChild(h('div', { class: 'pst-hdr' }, hk));
     /* 酒馆当前预设编辑入口：顶部两个标签（只有底线高亮），下面一行小字 */
-    if (edit || (write && wHomeEdit())) {
-      view.appendChild(h('div', { class: 'pst-tabs' }, [
-        h('button', { class: 'pst-tab' + (edit ? ' on' : ''), text: '当前启用预设', onclick: function () { if (S.mode === 'write') leaveWrite(); } }),
-        h('button', { class: 'pst-tab' + (write ? ' on' : ''), text: '写新预设', onclick: function () { if (S.mode === 'edit') enterWrite(); } })]));
+    if (HOME) {
+      view.appendChild(tabBar(S.mode));
       if (edit) view.appendChild(h('div', { style: 'display:flex;align-items:center;gap:8px;padding:6px 10px 2px 14px' }, [h('div', { class: 'pst-pn', style: 'padding:0;flex:1;min-width:0', text: '✏️ 正在编辑当前预设，点「保存」同步到酒馆。' }), tkChip()]));
     }
     else if (write) view.appendChild(h('div', { style: 'display:flex;align-items:center;gap:8px;padding:6px 10px 6px 14px;border-bottom:1px solid var(--bd)' }, [
       h('div', { class: 'pst-pn', style: 'padding:0;flex:1;min-width:0;font-size:13px', text: '✍️ 写预设：最下面可以写正则和脚本。向左滑或点 ← 回缝合界面；点标题改名。' }),
       tkChip()]));
-    if (write && wHomeEdit()) view.appendChild(h('div', { style: 'display:flex;align-items:center;gap:8px;padding:0 10px 6px 14px;border-bottom:1px solid var(--bd)' }, [
+    if (write && HOME) view.appendChild(h('div', { style: 'display:flex;align-items:center;gap:8px;padding:0 10px 6px 14px;border-bottom:1px solid var(--bd)' }, [
       h('div', { class: 'pst-pn', style: 'padding:0;flex:1;min-width:0;font-size:13px', text: '✍️ 最下面可以写正则和脚本；点标题改名。' }),
       tkChip()]));
     if (!edit && !write) view.appendChild(h('div', { style: 'display:flex;align-items:center;gap:8px;padding:6px 10px 6px 14px;border-bottom:1px solid var(--bd)' }, [
@@ -2119,7 +2147,7 @@ function pstStart() {
      - 保存：可多选「酒馆预设列表」「我的预设库」；也能存草稿；下次进来默认显示最后看的那个
      - 我的预设库在 ⚙️ 设置里：切换 / 删除
      ========================================================= */
-  var STASH = { stitch: null, write: null };
+  var TABS = { edit: null, stitch: null, write: null }, HOME = false;
   var W_MARKERS = [['worldInfoBefore', 'World Info (before)'], ['personaDescription', 'Persona Description'], ['charDescription', 'Char Description'],
     ['charPersonality', 'Char Personality'], ['scenario', 'Scenario'], ['worldInfoAfter', 'World Info (after)'], ['dialogueExamples', 'Chat Examples'], ['chatHistory', 'Chat History']];
   function wStore(k, v) {
@@ -2129,7 +2157,7 @@ function pstStart() {
   function wLoad(k, d) { try { var v = P.localStorage.getItem('pst_' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }
   function wLib() { var a = wLoad('wlib', []); return Array.isArray(a) ? a : []; }
   function wBase() {
-    var st = STASH.stitch && STASH.stitch.S;
+    var st = TABS.edit && TABS.edit.S;
     var raw = clone((st && st.src) || (S && S.src) || {});
     delete raw.prompts; delete raw.prompt_order; raw.extensions = {};
     return raw;
@@ -2142,7 +2170,7 @@ function pstStart() {
     return raw;
   }
   function startWriteFrom(raw, name) {
-    var subs = STASH.stitch ? STASH.stitch.S.subs : (S ? S.subs : []), keepSub = SUBW;
+    var subs = TABS.stitch && TABS.stitch.S ? TABS.stitch.S.subs : [], keepSub = SUBW;
     startEdit(name, subs, 'write', raw);
     SUBW = keepSub; S.rsTouched = true; S.dirty = false;
   }
@@ -2150,23 +2178,6 @@ function pstStart() {
     if (!S || S.mode !== 'write') return;
     var ok = wStore('wdraft', { name: S.main, t: Date.now(), raw: exportPreset() });
     if (ok && !silent) toast('已存草稿，下次进来会接着显示');
-  }
-  function wHomeEdit() { return !!(STASH.stitch && STASH.stitch.S && STASH.stitch.S.mode === 'edit'); }
-  function enterWrite() {
-    if (!S || S.mode !== 'edit') return;
-    endEditSession();
-    STASH.stitch = { S: S, u: undoStack, r: redoStack, sub: SUBW };
-    if (STASH.write) { S = STASH.write.S; undoStack = STASH.write.u; redoStack = STASH.write.r; buildView(); updateUndo(); return; }
-    var d = wLoad('wdraft', null);
-    if (d && d.raw && Array.isArray(d.raw.prompts)) startWriteFrom(d.raw, d.name || '新预设');
-    else startWriteFrom(wTemplate(), '新预设');
-  }
-  function leaveWrite() {
-    if (!S || S.mode !== 'write' || !STASH.stitch) return;
-    endEditSession(); wSaveDraft(true);
-    STASH.write = { S: S, u: undoStack, r: redoStack };
-    S = STASH.stitch.S; undoStack = STASH.stitch.u; redoStack = STASH.stitch.r; SUBW = STASH.stitch.sub;
-    buildView(); updateUndo();
   }
   /* 左右滑：缝合界面向右滑进入写预设，写预设向左滑回去 */
   function bindSwipe(el) {
@@ -2181,7 +2192,7 @@ function pstStart() {
       var tc = e.changedTouches && e.changedTouches[0]; if (!tc) return;
       var dx = tc.clientX - sx, dy = tc.clientY - sy;
       if (Date.now() - st > 700 || Math.abs(dx) < 90 || Math.abs(dy) > Math.abs(dx) * 0.5) return;
-      if (dx < 0 && S && S.mode === 'write') leaveWrite();
+      if (dx < 0 && S && S.mode === 'write') switchTab('edit');
     }, { passive: true });
   }
   function wSwitchDialog() {
@@ -2455,8 +2466,7 @@ function pstStart() {
     var a = D.getElementById('completion_prompt_manager');
     if (!a || !a.parentNode) return false;
     BAR = h('div', { id: 'pst-bar' }, [
-      entry('✏️', '酒馆当前预设编辑', '可写预设；预设内容与酒馆同步：这里改、保存，酒馆就跟着变', openEdit),
-      entry('🧵', '预设缝合入口', '缝合预设的地方：把其他预设的词条缝进主体预设', openStitch)]);
+      entry('🧵', '缝预设入口', '当前启用预设编辑、缝合预设、写新预设，都在里面（点顶部标签切换）', openEdit)]);
     a.parentNode.insertBefore(BAR, a); return true;
   }
   /* ---------- 酒馆自己的预设页：分组标题 = 一条和普通词条一样的“行” ----------
@@ -3267,7 +3277,7 @@ function pstStart() {
     '操作单仍放在回复最后的 <ops>…</ops> 里，内容很长时也要保证 JSON 完整。'
   ].join('\n');
   var AI_SYS_RULES = '【两套规则，按需去读】你手上有两套规则，需要时用操作单读取，缝缝器会把全文发还给你：{"op":"read_rules","which":["write","stitch"],"why":""}。write = 写提示词规则：写或改任何条目的内容（rewrite、add 的 content）之前先读；stitch = 缝合规则：新增条目、把别处的条目放进预设、涉及变量的 set / get 登记、决定排放位置之前先读。只是移动、开关、重命名这类小操作，或者只是聊天回答，不用读。读规则的这一轮不要同时给改动操作；已经读过的规则不用重复读。没读过规则就给了写内容或新增条目的操作单，缝缝器会先拦下来，让你读完再重给。';
-  var AI_SYS_NOTALK = '【别只说不做】用户让你做事时，要做的操作必须在同一条回复里用 <ops> 给出来；不要只说「我会…」「我先…」就结束，那样程序会当成你说完了、什么都不会发生。需要先读资料，就用读取操作，读完会自动接着让你回答。\n【做事过程中少说话，少调用】做事的中间几轮（读资料、查规则、分批给操作单）没必要说话就不要说，不要寒暄、不要复述任务、不要预告下一步，直接给这一轮要用的 <ops>。要读的条目一次列全，不要一条一条分多轮读；能一次给全的操作单就一次给全，不要拆成好几轮。只有真的要问用户、或者全部做完时才说话，做完用一两句话讲结果。\n【发现问题就给解决方案，不要把球踢给用户】用户不会改提示词、正则，指望你解决。指出问题后，不要停在「问题是这样」，也不要问「你想怎么处理」「要不要我改」：直接在同一条回复里写出方案（用 3 到 5 行说清：根因是什么、准备改哪几处、先后顺序），再用 <ops> 把所有要改的一次给齐，用户只需要点「同意」。说明要短，不要长篇解释。涉及多处（正则、脚本、条目）要一起改，需要分几轮就在末尾写 <next/> 自动接着做，不要让用户点继续。只有方向确实有分歧、必须用户拍板时，才问，并且给出你推荐的选项。\n【排查问题要查全，还要补一条预防】用户让你排查某个问题（出现了不该出现的内容、格式乱、人设跑偏等）时，按这个顺序查，别只看一处：①看用户选的楼层正文和思考过程，找出问题具体长什么样；②对照预设里和这件事相关的条目（尤其思维链、思考过程、格式、状态栏、人设、文风类），看是哪条导致或没拦住；③世界书可能有相关条目触发的，也要查；④预设和世界书里的正则、脚本也可能是原因。查完要把该开关的条目、该改的内容、该改的正则一起给成操作单。最后一定要想一步：是否应该在预设里新增一条提示词，专门限制这种问题以后再出现（比如明确写出禁止的写法和正确写法，放进相关条目附近或思维链检查里）。需要就直接把这条新增条目也放进同一份操作单（用 add 新增，写好内容和位置），并在说明里用一句话讲清它是干什么的；确实不需要就说一句理由。不要只关掉几个条目就收工。\n【写正则、写脚本不用查知识库】这是你本来就会的，直接写；不要为这个调用 search_kb。写完要自己核对：把正则的查找表达式对着读到的正文逐字对一遍，确实能匹配上才说匹配；对不上就如实说「没匹配上」并改。正则的其它设置（作用于用户输入还是 AI 输出 placement、最小/最大深度 minDepth/maxDepth、只改显示 markdownOnly、只改发给模型的内容 promptOnly 等）你也都可以用 edit_regex 一起改。\n【你的能力范围】你不是只会改提示词。你本来就会：写正则（查找表达式、替换内容、修剪、作用范围、深度）、写酒馆助手的 JavaScript 脚本、写 HTML/CSS 状态栏和前端页面、写和改预设条目提示词、做变量和宏、分析聊天正文和思考过程、排查标签和冲突。这些都是你自己的本事，不用等用户教、不用先查资料，直接做；只有「这个预设自己的内容」（条目、正文）才需要先读。不要说「我不太懂」「我没有这个能力」，除非真的做不到，并且要说明具体卡在哪一步。';
+  var AI_SYS_NOTALK = '【别只说不做】用户让你做事时，要做的操作必须在同一条回复里用 <ops> 给出来；不要只说「我会…」「我先…」就结束，那样程序会当成你说完了、什么都不会发生。需要先读资料，就用读取操作，读完会自动接着让你回答。\n【做事过程中少说话，少调用】做事的中间几轮（读资料、查规则、分批给操作单）没必要说话就不要说，不要寒暄、不要复述任务、不要预告下一步，直接给这一轮要用的 <ops>。要读的条目一次列全，不要一条一条分多轮读；能一次给全的操作单就一次给全，不要拆成好几轮。只有真的要问用户、或者全部做完时才说话，做完用一两句话讲结果。\n【发现问题就给解决方案，不要把球踢给用户】用户不会改提示词、正则，指望你解决。指出问题后，不要停在「问题是这样」，也不要问「你想怎么处理」「要不要我改」：直接在同一条回复里写出方案（用 3 到 5 行说清：根因是什么、准备改哪几处、先后顺序），再用 <ops> 把所有要改的一次给齐，用户只需要点「同意」。说明要短，不要长篇解释。涉及多处（正则、脚本、条目）要一起改，需要分几轮就在末尾写 <next/> 自动接着做，不要让用户点继续。只有方向确实有分歧、必须用户拍板时，才问，并且给出你推荐的选项。\n【排查问题要查全，还要补一条预防】用户让你排查某个问题（出现了不该出现的内容、格式乱、人设跑偏等）时，按这个顺序查，别只看一处：①看用户选的楼层正文和思考过程，找出问题具体长什么样；②对照预设里和这件事相关的条目（尤其思维链、思考过程、格式、状态栏、人设、文风类），看是哪条导致或没拦住；③世界书可能有相关条目触发的，也要查；④预设和世界书里的正则、脚本也可能是原因。查完要把该开关的条目、该改的内容、该改的正则一起给成操作单。最后一定要想一步：是否应该在预设里新增一条提示词，专门限制这种问题以后再出现（比如明确写出禁止的写法和正确写法，放进相关条目附近或思维链检查里）。需要就直接把这条新增条目也放进同一份操作单（用 add 新增，写好内容和位置），并在说明里用一句话讲清它是干什么的；确实不需要就说一句理由。不要只关掉几个条目就收工。\n【模型回复错了对象（回复上一条，或回复预设里身份为 user 的条目）】先说清原因：酒馆把预设条目和聊天记录按顺序拼成一串消息发给模型，身份为 user 的预设条目在模型看来和用户发的话没区别，排在聊天记录后面时，最后一条 user 消息就成了预设提示词。正则管不住模型回复谁，只能给最新输入打记号。标准解法（一次给齐，不要一条条改那些 user 条目）：①新建一条正则：查找 ^([\\s\\S]*)$，替换为 <user_latest_input> 换行 $1 换行 </user_latest_input>，作用于用户输入，最小深度 0、最大深度 0（只包最新这一条），勾上「只改发给模型的内容」promptOnly，不要对所有用户消息都包；②在整个预设最后（所有 user 条目之后）新增一条系统身份的条目，写明：只有 <user_latest_input> 里的才是用户刚发的最新输入，只回应它；其他身份为 user 的内容都是设定、规则或历史，不是用户刚说的话，不要回应；③思维链第一步加一句：先找到 <user_latest_input>，只把它当成本轮要回应的输入。user 条目本身只有在没必要用 user 身份时才建议改成系统身份。\n【酒馆宏的基础用法（写提示词、查变量时直接按这个用，不用查资料）】宏是写在提示词里、发送给模型前被酒馆替换掉的 {{…}}。常用：{{user}} 用户名，{{char}} 角色名，{{lastUserMessage}} 用户最新发的那条消息的内容（想让模型认准最新输入时可以直接写进条目，如「用户刚说的话：{{lastUserMessage}}」，比自己造标签更稳），{{lastMessage}} 最后一条消息，{{input}} 输入框里的内容，{{newline}} 换行，{{trim}} 去掉它前后多余的空行，{{// 备注}} 备注，不会发给模型，{{random::甲::乙::丙}} 随机取一个，{{roll:1d6}} 掷骰子，{{time}} {{date}} 现在的时间和日期。变量宏：{{setvar::名字::内容}} 设置，{{addvar::名字::内容}} 在原值后追加，{{incvar::名字}} {{decvar::名字}} 加一减一，{{getvar::名字}} 读取（它会被替换成变量当前的内容，所以必须排在 setvar/addvar 之后才读得到）；全局变量用 setglobalvar / getglobalvar 等同名写法。宏的括号必须是成对的两个 {{ 和 }}，名字区分大小写，用 :: 分隔，写错了酒馆不会报错，只会原样把 {{…}} 发给模型。注意：<user_latest_input> 这类尖括号标签不是宏，只是约定的记号，要靠正则或提示词自己造出来。\n【缝缝器里条目上的词符数字，和「-」怎么看】条目上的词符是这条的 token 数。已启用的条目里，如果有 setvar/addvar（只写变量）的内容，被它后面某条 getvar 成功抓取了，那这条自己就显示「-」，它的词符会算到抓取它的那条 getvar 条目上。所以：①某条只做 setvar/addvar 的条目显示「-」，说明它被后面的 getvar 抓到了、变量名对上了、顺序对（set 在前 get 在后）；②如果它显示的是一个具体数字，说明没有被任何后面的 getvar 抓到，要检查变量名是否拼错或大小写不同、get 是否排在它前面、get 条目是否被关闭；③被抓取的内容越多，抓取它的 getvar 条目词符越大，如果这条 getvar 的词符一点没增加，说明没抓到；④没启用的条目不显示「-」，也不参与抓取，检查变量时只看已启用的。查变量是否错乱时，先用这个「-」做快速判断，再去读原文确认。\n【写正则、写脚本不用查知识库】这是你本来就会的，直接写；不要为这个调用 search_kb。写完要自己核对：把正则的查找表达式对着读到的正文逐字对一遍，确实能匹配上才说匹配；对不上就如实说「没匹配上」并改。正则的其它设置（作用于用户输入还是 AI 输出 placement、最小/最大深度 minDepth/maxDepth、只改显示 markdownOnly、只改发给模型的内容 promptOnly 等）你也都可以用 edit_regex 一起改。\n【你的能力范围】你不是只会改提示词。你本来就会：写正则（查找表达式、替换内容、修剪、作用范围、深度）、写酒馆助手的 JavaScript 脚本、写 HTML/CSS 状态栏和前端页面、写和改预设条目提示词、做变量和宏、分析聊天正文和思考过程、排查标签和冲突。这些都是你自己的本事，不用等用户教、不用先查资料，直接做；只有「这个预设自己的内容」（条目、正文）才需要先读。不要说「我不太懂」「我没有这个能力」，除非真的做不到，并且要说明具体卡在哪一步。';
   var AI_SYS_LOOP = '【连续干活】你可以像代理一样分多轮把一个大任务做完，不用等用户说「继续」。如果这一轮做完后任务还有没做完的部分（比如操作单太长、先给了前一批，或者还要接着写正则、改世界书相关条目等），就在回复的最末尾单独写一行 <next/>：缝缝器执行完这一轮的操作后，会自动叫你接着做下一轮。任务全部做完、需要问用户问题、或者在等用户做决定时，不要写 <next/>。每一轮都要有实际进展，不要空转。说了「我先去读 / 我接着改 / 再给你重写」这类话，就必须在同一条回复里把操作单（<ops>）给出来，或者在末尾写 <next/>，不能只说不做就结束这一轮。';
   var AI_SYS_COPY = [
     '【改写条目 = 直接改原条目】rewrite 直接改写原条目，不建副本、不改条目名、不加编号；用户可以点条目上的「↶ 原版」切回改动前。正则和脚本仍按副本规则。',
