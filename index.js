@@ -1190,7 +1190,7 @@ function pstStart() {
 
   function card(it, unused) {
     var p = it.p, locked = !!p.marker, isOpen = !!S.open[p.identifier];
-    var row = h('div', { class: 'pst-card' + (!unused && !(S.mode === 'edit' ? effectiveEnabled(it) : it.en) ? ' off' : '') + (unused ? ' unused' : '') + (isOpen && !locked ? ' open' : ''), 'data-id': p.identifier });
+    var row = h('div', { class: 'pst-card' + (!unused && !(S.mode === 'edit' ? effectiveEnabled(it) : it.en) ? ' off' : '') + (unused ? ' unused' : '') + (isOpen ? ' open' : ''), 'data-id': p.identifier });
     row.__it = it;
     var hd = h('div', { class: 'pst-hd' + (unused ? ' nd' : ''), html: SVG.grip });
     if (!unused) bindDrag(hd, row);
@@ -1200,9 +1200,13 @@ function pstStart() {
       var dflt = p.name || p.identifier, mk = h('input', { class: 'pst-nm', value: p.name || '', placeholder: p.identifier, title: '系统条目，可以改名字（功能不变）',
         oninput: function (e) { it.p.name = e.target.value; markDirty(); },
         onchange: function (e) { if (!e.target.value.trim()) { e.target.value = dflt; it.p.name = dflt; markDirty(); } } });
-      mk.value = p.name || ''; bindEditSession(mk); nw.appendChild(h('span', { style: 'padding:0 2px 0 8px;opacity:.7;flex:none', text: '✱' })); nw.appendChild(mk);
+      mk.value = p.name || ''; mk.style.paddingLeft = '30px'; bindEditSession(mk); nw.appendChild(mk);
+      nw.appendChild(h('span', { style: 'position:absolute;left:11px;top:50%;transform:translateY(-50%);opacity:.75;pointer-events:none;line-height:1', text: '✱' }));
     }
     else if (locked) nw.appendChild(h('div', { class: 'pst-nm lk', text: '✱ ' + (p.name || p.identifier) }));
+    if (locked) nw.appendChild(h('button', { class: 'pst-v', html: SVG.chev, title: '这个系统条目是干什么的', onclick: function () {
+      S.open[p.identifier] = !S.open[p.identifier]; row.classList.toggle('open', !!S.open[p.identifier]);
+    } }));
     else {
       nw.appendChild(h('input', { class: 'pst-nm', value: p.name || '', placeholder: '（未命名词条）', oninput: function (e) { it.p.name = e.target.value; markDirty(); } }));
       nw.firstChild.value = p.name || ''; bindEditSession(nw.firstChild);
@@ -1247,7 +1251,13 @@ function pstStart() {
     top.appendChild(h('button', { class: 'pst-ib', html: SVG.more, onclick: function (e) { openMenu(e.currentTarget, it, unused); } }));
     row.appendChild(top);
     var body = h('div', { class: 'pst-body' }); row.appendChild(body);
-    if (locked) { /* 系统占位条目没有可编辑内容 */ }
+    if (locked) {
+      var MI = { worldInfoBefore: '酒馆把世界书里「放在角色定义之前」的条目，自动填到这个位置。', personaDescription: '你在酒馆「用户设定」里写的用户人设（Persona）文字，自动填到这个位置。',
+        charDescription: '角色卡里的「角色描述」，自动填到这个位置。', charPersonality: '角色卡里的「性格」，自动填到这个位置。', scenario: '角色卡里的「场景」，自动填到这个位置。',
+        worldInfoAfter: '酒馆把世界书里「放在角色定义之后」的条目，自动填到这个位置。', dialogueExamples: '角色卡里的「对话示例」，自动填到这个位置。',
+        chatHistory: '聊天记录（所有楼层的对话）会填到这个位置。排在它前面的条目在对话之前发给模型，排在它后面的在对话之后发。' };
+      body.appendChild(h('div', { class: 'pst-pn', style: 'padding:2px 4px;line-height:1.7', text: (MI[p.identifier] || '酒馆自带的系统占位条目。') + '它自己没有可编辑的内容，由酒馆自动填入；这里只能调开关和位置' + (S.mode === 'write' ? '，名字可以改，功能不变。' : '。') + '不能删除。' }));
+    }
     else if (isOpen) buildBody(row, it);
     return row;
   }
@@ -1448,7 +1458,7 @@ function pstStart() {
         if (shUI()[S.mode]) item('＋ 新增新词条（放在这条下面）', function () { menu.remove(); addBlank(it); });
         else if (!it.p.marker) item(isShield(it) ? '取消屏蔽' : '🚫 屏蔽（AI 只能看到标题）', function () { setShield(it, !isShield(it)); menu.remove(); render(); });
       }
-      item('复制这条', function () {
+      if (!it.p.marker) item('复制这条', function () {
         pushUndo(); var np = clone(it.p); np.identifier = uuid(); np.name = (np.name || '') + ' 副本';
         var n = { p: np, en: it.en, seq: S.seq++, meta: it.meta ? clone(it.meta) : null, g: it.g || null }; if (n.meta) n.meta.identifier = np.identifier;
         S.used.splice(S.used.indexOf(it) + 1, 0, n); markDirty(); menu.remove(); render(); flash(np.identifier);
@@ -1461,7 +1471,7 @@ function pstStart() {
       item('放回列表末尾', function () { pushUndo(); S.unused = S.unused.filter(function (x) { return x !== it; }); it.en = true; it.g = S.used.length ? (S.used[S.used.length - 1].g || null) : null; S.used.push(it); markDirty(); menu.remove(); render(); flash(it.p.identifier); });
     }
     if ((it.ai === 'new' || it.ai === 'edit' || it.ai === 'ailink') && AIR.before) item('↩ 撤销整次 AI 推荐缝入', function () { menu.remove(); aiUndoAll(); });
-    item('删除', del, 'rd'); delBtn = menu.lastChild;
+    if (!it.p.marker) { item('删除', del, 'rd'); delBtn = menu.lastChild; }
     ROOT.appendChild(menu);
     var r = btn.getBoundingClientRect(), mh = menu.offsetHeight, top = r.bottom + 4;
     if (top + mh > P.innerHeight - 10) top = Math.max(10, r.top - mh - 4);
