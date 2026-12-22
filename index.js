@@ -3627,7 +3627,7 @@ var PST_STITCH_JUDGE = [
     var m = aiModal('🔣 检查变量');
     var hh = m.d.querySelector('h3'); hh.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 10px';
     hh.appendChild(h('button', { class: 'pst-ib', html: SVG.close, title: '关闭', onclick: function () { m.d.remove(); } }));
-    var opts = [['变量检查', '请帮我检查变量和宏，只检查、先不要改。先读缝合规则，再在读取范围内读取所有已启用条目的正文，然后逐项核对：1）只 set 没有 get（定义了没人读）；2）有 get 找不到 set（没定义）；3）addvar 之前没有空 setvar 打底；4）同名变量被多处 set 互相覆盖；5）变量名在 set / add / get 之间写得不一致（含全半角、空格）；6）get 出现在 set 之前；7）本地与全局变量（xxxglobalvar）混用；最后列出问题清单，我确认后你再改。'], ['宏检查', '请检查已启用条目里的宏（{{user}}、{{char}}、{{lastUserMessage}}、{{random::}}、{{roll::}}、{{time}} 等）的拼写、参数和花括号。写对的一个字都不要动；只有确实写错的才给操作单，只改出错的那一处，不顺手润色或调整别的内容。拿不准的只列出来问我，不要改。全部正确就直接说没问题。这个任务不需要查知识库，也不需要读任何规则，直接根据目录和条目正文来做。']];
+    var opts = [['变量检查', '请帮我检查变量（只指 {{setvar::}}、{{addvar::}}、{{getvar::}} 这类变量写法，不检查 {{user}}、{{char}} 这类普通宏），只检查、先不要改。先读缝合规则，再在读取范围内读取所有已启用条目的正文，然后逐项核对：1）只 set 没有 get（定义了没人读）；2）有 get 找不到 set（没定义）；3）addvar 之前没有空 setvar 打底；4）同名变量被多处 set 互相覆盖；5）变量名在 set / add / get 之间写得不一致（含全半角、空格）；6）get 出现在 set 之前；7）本地与全局变量（xxxglobalvar）混用；最后列出问题清单，我确认后你再改。'], ['宏检查', '请检查已启用条目里的宏（{{user}}、{{char}}、{{lastUserMessage}}、{{random::}}、{{roll::}}、{{time}} 等）的拼写、参数和花括号。写对的一个字都不要动；只有确实写错的才给操作单，只改出错的那一处，不顺手润色或调整别的内容。拿不准的只列出来问我，不要改。全部正确就直接说没问题。这个任务不需要查知识库，也不需要读任何规则，直接根据目录和条目正文来做。']];
     var boxes = opts.map(function (o) { var cb = h('input', { type: 'checkbox' }); m.body.appendChild(h('label', { style: 'display:flex;gap:8px;align-items:center;padding:6px 0' }, [cb, h('span', { text: o[0] })])); return cb; });
     boxes[0].checked = true;
     aiBtns(m.row, [
@@ -5812,7 +5812,7 @@ var PST_STITCH_JUDGE = [
         }
       }
       else if (m.role === 'assistant') {
-        if (m.text) { var ab = h('div', { class: 'aib a', text: m.text }); b.appendChild(ab); b.appendChild(h('div', { style: 'align-self:flex-start;display:flex;gap:2px;margin:-4px 6px 2px;flex:none' }, [aiCopyBtn(m.text)].concat(AI.busy ? [] : [aiDelBtn(m)]))); }
+        if (m.text) { var ab = h('div', { class: 'aib a', text: m.text }); b.appendChild(ab); b.appendChild(h('div', { style: 'align-self:flex-start;display:flex;gap:2px;margin:-4px 6px 2px;flex:none;align-items:center' }, [aiCopyBtn(m.text)].concat(AI.busy ? [] : [aiDelBtn(m)], m.stat ? [h('span', { style: 'font-size:11px;opacity:.55;margin-left:6px', text: m.stat })] : []))); }
         if (mi === lastA && hasUser && !AI.busy && !AI.queue) b.appendChild(h('button', { class: 'pst-gb', style: 'align-self:flex-end;height:30px;font-size:13px;margin:-4px 4px 4px', text: '▶ 继续做', title: '它停下了就点这个，不用打字', onclick: function () { if (AI.busy) return; AI.depth = 0; AI.loop = 0; AI.idle = 0; AI.kbDone = false; aiSend('用户点了「继续做」：请接着把这次任务没做完的部分做完。不要再解释计划、也不要再检索知识库或重复读规则，直接给出带 <ops> 的操作单；真的全做完了就简单说一下结果。'); } }));
         if (m.planText) b.appendChild(h('div', { class: 'aib p', text: '准备做这几步' + (m.auto ? '（你点同意后一次做完）' : '（确认后才执行）') + '：\n' + m.planText }));
       } else if (m.undo) {
@@ -6117,7 +6117,7 @@ var PST_STITCH_JUDGE = [
   function aiHistMax() { var v = parseInt(pstSettings().aiHistMax, 10); return v >= 10 ? Math.min(v, 150) : 50; }
   function aiSaveChat() {
     var over = AI.msgs.length - aiHistMax(); if (over > 0) AI.msgs.splice(0, over);
-    if (AI.chatKey) lsSet(AI.chatKey, AI.msgs.map(function (m) { return { att: m.att, attText: m.attText ? m.attText.slice(0, 15000) : undefined, role: m.role, text: m.text, label: m.label, hidden: m.hidden, auto: m.auto, stopped: m.stopped, resume: m.resume, planText: m.planText, histText: m.histText, ops: m.ops ? m.ops.map(function () { return {}; }) : undefined }; }));
+    if (AI.chatKey) lsSet(AI.chatKey, AI.msgs.map(function (m) { return { att: m.att, attText: m.attText ? m.attText.slice(0, 15000) : undefined, role: m.role, text: m.text, label: m.label, hidden: m.hidden, auto: m.auto, stopped: m.stopped, resume: m.resume, planText: m.planText, stat: m.stat, histText: m.histText, ops: m.ops ? m.ops.map(function () { return {}; }) : undefined }; }));
   }
   /* ====== 聊天窗口的 ➕：给小嘎巴上传图片 / 文件 ====== */
   AI.att = [];
@@ -6247,7 +6247,7 @@ var PST_STITCH_JUDGE = [
       else msgs.push({ role: m.role, content: m.role === 'assistant' ? ((m.text || '') + (m.text && m.histText ? '\n' : '') + (m.histText || '') || '（无文字）') + (m.planText ? '\n[我当时提出了 ' + m.ops.length + ' 步操作单]' : '') : (m.stopped ? '【这条任务已被用户手动停止：不要执行，也不要顺带做，除非用户现在明确要求继续或重做】\n' : '') + m.text });
     });
     try {
-      var raw;
+      var raw, t0 = Date.now(), sentN = msgs.reduce(function (n, x) { return n + (typeof x.content === 'string' ? x.content.length : (x.content || []).reduce(function (k, y) { return k + String(y.text || '').length; }, 0)); }, 0);
       try { raw = await aiAbortable(pstCallAI(msgs, aiMaxTok(), ctrl.signal), ctrl.signal); }
       catch (e0) {
         if (!hasImg || ctrl.signal.aborted || AI.tok !== sess) throw e0;
@@ -6256,6 +6256,11 @@ var PST_STITCH_JUDGE = [
         AI.msgs.push({ role: 'sys', text: '🖼 带着图片请求失败了（当前模型可能不能识图），去掉图片重试了一次。想让它看图，请换一个支持识图的模型。' }); aiRender();
         raw = await aiAbortable(pstCallAI(msgs, aiMaxTok(), ctrl.signal), ctrl.signal);
       }
+      var secs = ((Date.now() - t0) / 1000).toFixed(1).replace(/\.0$/, ''), statT = '';
+      try {
+        var sentT = await tkCount(msgs.map(function (x) { return typeof x.content === 'string' ? x.content : (x.content || []).map(function (y) { return y.text || ''; }).join(''); }).join('\n')), repT = await tkCount(String(raw || ''));
+        statT = '发送 ' + sentT.toLocaleString('en-US') + 't · 回复 ' + repT.toLocaleString('en-US') + 't · ' + secs + 's';
+      } catch (e) { statT = '用时 ' + secs + 's'; }
       if (AI.tok !== sess) { aiBgDone(key0, sess, raw); return; }
       AI.newKeys = {}; AI.batchNew = {};
       var pr = aiParse(raw), pre = aiPreOps(pr.ops), ops = pre.rest, notes = [];
@@ -6297,7 +6302,7 @@ var PST_STITCH_JUDGE = [
         }
         if (!ops.length) { if (AI.depth < (repRules || repRead ? 2 : 8)) again = true; else notes.push('（读取、检索已经好几轮了，先按手头的资料来。）'); }
       }
-      var m = { role: 'assistant', text: pr.text || (ops.length || again ? '' : (pre.handled ? '（资料查了好几轮了，先说到这儿，你告诉我下一步想怎么做就行。）' : aiClean(raw))), histText: again ? '【我上一步的实际输出】' + aiClean(raw).slice(0, 2500) : '', ops: ops, auto: aiAuto() };
+      var m = { stat: statT, role: 'assistant', text: pr.text || (ops.length || again ? '' : (pre.handled ? '（资料查了好几轮了，先说到这儿，你告诉我下一步想怎么做就行。）' : aiClean(raw))), histText: again ? '【我上一步的实际输出】' + aiClean(raw).slice(0, 2500) : '', ops: ops, auto: aiAuto() };
       if (ops.length) m.planText = ops.map(function (o, i) { return (i + 1) + '. ' + aiPlan(o).text; }).join('\n');
       notes.forEach(function (t) { AI.msgs.push({ role: 'sys', text: t }); });
       AI.msgs.push(m);
