@@ -371,7 +371,7 @@ function pstStart() {
   '.pst-role{display:flex;gap:6px}' +
   '#pst-root .pst-role button{flex:1;height:34px;border-radius:10px;border:1px solid var(--bd);background:var(--bg);font-size:13px;color:var(--dim)}' +
   '#pst-root .pst-role .pst-selb{flex:1 1 0;min-width:0;gap:4px;color:var(--tx);padding:0 6px;white-space:nowrap;overflow:hidden}#pst-root .pst-role .pst-selb span{overflow:hidden;text-overflow:ellipsis}#pst-root .pst-role .pst-selb .ar{flex:none;color:var(--dim);font-size:11px}#pst-root .pst-role .pst-selb.ai{color:var(--ac)}#pst-root .pst-role .pst-selb.busy{border-color:var(--ac);color:var(--ac)}' +
-  '.pst-menu.sel{max-height:60vh;overflow-y:auto;max-width:min(330px,calc(100vw - 16px))}#pst-root .pst-menu.sel button{flex-direction:column;align-items:flex-start;gap:2px;text-align:left}#pst-root .pst-menu.sel button small{font-size:11px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}' +
+  '.pst-menu.sel{z-index:12;max-height:60vh;overflow-y:auto;max-width:min(330px,calc(100vw - 16px))}#pst-root .pst-menu.sel button{flex-direction:column;align-items:flex-start;gap:2px;text-align:left}#pst-root .pst-menu.sel button small{font-size:11px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}' +
   '.pst-aitag{position:absolute;top:-6px;left:8px;z-index:3;pointer-events:none;font-size:8px;font-weight:800;line-height:1;padding:2px 4px;border-radius:5px;background:var(--ac);color:var(--on)}' +
   '.pst-lktag{font-size:9px;padding:1px 3px;background:var(--card2);color:var(--tx);border:1px solid var(--bd2)}' +
   '.pst-vbtn{position:absolute;top:-8px;left:30px;z-index:4;height:15px;padding:0 5px;border-radius:7px;border:1px solid var(--ac);background:var(--card);color:var(--tx);font-size:9px;font-weight:700;line-height:13px;cursor:pointer;white-space:nowrap}' +
@@ -3811,10 +3811,10 @@ var PST_STITCH_JUDGE = [
       var sh = isShield(it), nm = cleanName(it.p.name) || '（未命名）';
       var cb = h('input', { type: 'checkbox', onchange: function () { if (cb.checked) sel.push(it); else sel.splice(sel.indexOf(it), 1); } });
       if (sh) cb.disabled = true;
-      var tb = h('button', { class: 'pst-selb', style: 'flex:none;max-width:42%;min-width:84px;justify-content:space-between', onclick: function () {
+      var tb = h('button', { class: 'pst-selb', style: 'flex:none;max-width:42%;min-width:84px;justify-content:space-between;border:1.5px solid var(--tx);color:var(--tx)', onclick: function () {
         selMenu(tb, wtList().map(function (t) { return t.n; }).concat([WT_OTHER]).map(function (n) { return { text: n, fn: function () { tagOf[it.p.identifier] = n; tbl(); } }; }));
       } });
-      function tbl() { tb.innerHTML = ''; tb.appendChild(h('span', { style: 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap', text: tagOf[it.p.identifier] || WT_OTHER })); tb.appendChild(h('span', { class: 'ar', text: '▾' })); }
+      function tbl() { tb.innerHTML = ''; tb.appendChild(h('span', { style: 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap', text: tagOf[it.p.identifier] || WT_OTHER })); tb.appendChild(h('span', { style: 'display:inline-flex;flex:none', html: SVG.chev })); }
       tbl();
       if (sh) tb.disabled = true;
       m.body.appendChild(h('div', { style: 'display:flex;gap:8px;align-items:center;padding:4px 0' }, [h('label', { style: 'display:flex;gap:8px;align-items:center;flex:1;min-width:0' }, [cb, h('span', { style: 'min-width:0;word-break:break-all', text: (sh ? '🚫 ' : '') + nm })]), tb]));
@@ -4022,9 +4022,9 @@ var PST_STITCH_JUDGE = [
     var req = h('textarea', { class: 'pst-ta', style: 'height:84px', placeholder: '想怎么写，可以写下要求（也可以不写）。例：改成第二人称、精简到 100 字内、补上变量 xx' });
     var cotIn = h('input', { type: 'text', placeholder: '思维链标签名，例：EcoT 或 story-record（已自动识别，可改）', style: 'width:100%;box-sizing:border-box;height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--bd2);background:var(--bg);color:var(--tx);font-size:15px;display:none' });
     cotIn.value = wtDetectCot();
-    var selBtn = h('button', { class: 'pst-selb', style: 'width:100%;justify-content:space-between', onclick: function () { grid.style.display = grid.style.display === 'none' ? 'grid' : 'none'; } });
+    var selBtn = h('button', { class: 'pst-selb', style: 'width:100%;justify-content:space-between;border:1.5px solid var(--tx);color:var(--tx)', onclick: function () { grid.style.display = grid.style.display === 'none' ? 'grid' : 'none'; selLbl(); } });
     var grid = h('div', { style: 'display:none;grid-template-columns:repeat(4,1fr);gap:6px' });
-    function selLbl() { selBtn.innerHTML = ''; selBtn.appendChild(h('span', { text: '条目类型：' + (tag === WT_OTHER ? '其他（普通条目）' : tag) })); selBtn.appendChild(h('span', { class: 'ar', text: '▾' })); }
+    function selLbl() { selBtn.innerHTML = ''; selBtn.appendChild(h('span', { text: '条目类型：' + (tag === WT_OTHER ? '其他（普通条目）' : tag) })); selBtn.appendChild(h('span', { style: 'display:inline-flex;transition:transform .15s;transform:rotate(' + (grid.style.display === 'none' ? 0 : 180) + 'deg)', html: SVG.chev })); }
     function drawGrid() {
       grid.innerHTML = '';
       wtList().map(function (t) { return t.n; }).concat([WT_OTHER]).forEach(function (n) {
