@@ -41,7 +41,7 @@ function pstStart() {
   }
   var SVG = {
     grip: '<svg width="16" height="22" viewBox="0 0 16 22" fill="currentColor"><circle cx="4" cy="4" r="1.8"/><circle cx="12" cy="4" r="1.8"/><circle cx="4" cy="11" r="1.8"/><circle cx="12" cy="11" r="1.8"/><circle cx="4" cy="18" r="1.8"/><circle cx="12" cy="18" r="1.8"/></svg>',
-    chev: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8 L12 17 L20.5 8"/></svg>',
+    chev: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 9 L12 15.5 L18.5 9"/></svg>',
     plus: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 4v16M4 12h16"/></svg>',
     more: '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>',
     back: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4 L7 12 L15 20"/></svg>',
@@ -3314,7 +3314,7 @@ function pstStart() {
      - 小助手不能直接改预设：只能提出「操作单」，你逐步确认后才执行；所有改动都进撤销记录
      ========================================================= */
   var AI = { forS: null, msgs: [], scope: {}, loaded: {}, kbText: '', depth: 0, refMap: {}, busy: false, ctrl: null, queue: null, granted: false, fab: null, panel: null, box: null, input: null, sendBtn: null, scopeBtn: null };
-  var AI_OPS = ['read_rules', 'move', 'rewrite', 'rename', 'toggle', 'role', 'add', 'delete', 'request_read', 'search_kb', 'read_rs', 'stitch', 'stitch_done', 'var_line', 'group', 'ungroup', 'rename_group', 'toggle_group', 'add_to_group', 'collapse_group', 'move_group', 'add_regex', 'edit_regex', 'delete_regex', 'add_script', 'edit_script', 'delete_script', 'inject', 'duplicate', 'toggle_regex', 'toggle_script', 'add_folder', 'rename_folder', 'move_script'];
+  var AI_OPS = ['read_rules', 'read_tags', 'move', 'rewrite', 'rename', 'toggle', 'role', 'add', 'delete', 'request_read', 'search_kb', 'read_rs', 'stitch', 'stitch_done', 'var_line', 'group', 'ungroup', 'rename_group', 'toggle_group', 'add_to_group', 'collapse_group', 'move_group', 'add_regex', 'edit_regex', 'delete_regex', 'add_script', 'edit_script', 'delete_script', 'inject', 'duplicate', 'toggle_regex', 'toggle_script', 'add_folder', 'rename_folder', 'move_script'];
   var AI_RS_OPS = ['add_regex', 'edit_regex', 'delete_regex', 'add_script', 'edit_script', 'delete_script', 'toggle_regex', 'toggle_script', 'add_folder', 'rename_folder', 'move_script'];
   var AI_SYS = [
     '你是「缝缝器」里的预设小助手「小嘎巴」，帮用户整理 SillyTavern 的提示词预设（一个由许多条目组成的列表）。人设和说话风格见最后的「补充要求 / 人设」。',
@@ -6175,11 +6175,41 @@ var PST_STITCH_JUDGE = [
     return wrap;
   }
   function aiKbOn() { var n = pstSettings().aiKb; return (Array.isArray(n) && n.length > 0) || kbBuiltinOn(); }
+  /* ====== 条目类型标签（文风、CoT、卡CoT…）：默认只让小嘎巴看到标签名，要写这类条目时它再用 read_tags 去读写法 ====== */
+  function aiTagsSys() {
+    var names = wtList().map(function (t) { return t.n; });
+    if (!names.length) return '';
+    var seen = AI.tagsSeen || {}, s = '【条目类型标签的写法（按需去读）】用户给这几类条目各存了一份写法：' + names.join('、') + '。默认只让你看到这些名字，看不到内容。规则很简单：每次要写或改条目的提示词内容之前，先对照这份名单扫一眼——要写的条目属于其中某一类（比如文风条目、卡CoT 条目、思维链条目），就先用 {"op":"read_tags","names":["文风"],"why":""} 读取这一类的写法（自动放行，一次可以读几类），读完再按它写；名单里没有合适的类型，就不用读，直接按【写提示词规则】写。只是聊天回答、移动、开关、重命名这类不写内容的小操作，不用管名单。读这一轮不要同时给改动操作；读过的不用重复读。';
+    names.filter(function (n) { return seen[n]; }).forEach(function (n) {
+      var r = wtRules(n);
+      s += '\n\n【「' + n + '」类条目的写法】' + (r ? '\n' + r : '（用户还没写这个类型的具体写法，按「' + n + '」这个名字的常见写法来写）');
+      if (n === '卡CoT') { var cn = wtCotNote(wtDetectCot()); if (cn) s += '\n' + cn; }
+    });
+    return s;
+  }
+  /* 这一轮像不像要写提示词：像的话，「写提示词规则」直接附在第一次请求里，免得被拦下后多调一次。
+     写预设模式、勾选了聊天楼层排查（排查完很可能建议新增条目去压制）、或你这句话里有写 / 改 / 润色 / 填充 / 新增之类的词，都算 */
+  function aiWriteLikely(wrM) {
+    if (wrM) return true;
+    var floors = false; try { floors = aiFloorIds().length > 0 || !!(AI.floorOnce && AI.floorOnce.length); } catch (e) {}
+    if (floors) return true;
+    var u = AI.msgs.filter(function (x) { return x.role === 'user' && !x.hidden && !x.auto; }).slice(-1)[0];
+    var t = String((u && u.text) || '').replace(/不要改|不用改|别改|先不改|不改|只检查|只看看|先别写|不要写/g, '');
+    return /写|改|润色|填充|重写|新增|新建|新加|加一条|加个|补一条|压制|添加|增加|条目内容|提示词|优化|调整|完善|扩写|精简|做一个|做个/.test(t);
+  }
   /* 拆开操作单：读取范围内的 request_read 自动放行；search_kb 当场检索。这两样都不用用户确认 */
   function aiPreOps(ops) {
-    var freshN = 0, reads = [], kws = [], rest = [], handled = false, needAsk = false, rsReads = [], wbReads = [], wbDenied = [], rl = [];
+    var freshN = 0, reads = [], kws = [], rest = [], handled = false, needAsk = false, rsReads = [], wbReads = [], wbDenied = [], rl = [], tg = [], tgBad = [];
     ops.forEach(function (o) {
-      if (o.op === 'read_rules') {
+      if (o.op === 'read_tags') {
+        handled = true;
+        var haveT = wtList().map(function (t) { return t.n; });
+        (Array.isArray(o.names) ? o.names : String(o.names || o.name || '').replace(/，|、/g, ',').split(',')).forEach(function (k) {
+          k = String(k || '').trim(); if (!k) return;
+          var hit = haveT.filter(function (n) { return n.toLowerCase() === k.toLowerCase(); })[0];
+          if (hit) { if (tg.indexOf(hit) < 0) tg.push(hit); } else if (tgBad.indexOf(k) < 0) tgBad.push(k);
+        });
+      } else if (o.op === 'read_rules') {
         handled = true;
         var wh = Array.isArray(o.which) ? o.which : (o.which ? [o.which] : ['write', 'stitch']);
         wh.forEach(function (w) { w = String(w || '').toLowerCase(); if (/write|写/.test(w) && rl.indexOf('write') < 0) rl.push('write'); if (/stitch|缝/.test(w) && rl.indexOf('stitch') < 0) rl.push('stitch'); });
@@ -6213,7 +6243,7 @@ var PST_STITCH_JUDGE = [
         if (its.length > inS.length || wAsk.length) { needAsk = true; rest.push(Object.assign({}, o, { ids: rawIds.filter(function (v) { var x = aiItem(v); return !x || inS.indexOf(x) < 0; }).concat(wAsk) })); }
       } else rest.push(o);
     });
-    return { freshN: freshN, reads: reads, kws: kws, rest: rest, handled: handled, needAsk: needAsk, rsReads: rsReads, wbReads: wbReads, wbDenied: wbDenied, rules: rl };
+    return { freshN: freshN, reads: reads, kws: kws, rest: rest, handled: handled, needAsk: needAsk, rsReads: rsReads, wbReads: wbReads, wbDenied: wbDenied, rules: rl, tags: tg, tagsBad: tgBad };
   }
   /* 动手之前：把要做的事列出来，弹窗让用户确认一次；同意后整批执行，中间不再问 */
   function aiPlanConfirm(m) {
@@ -6527,7 +6557,9 @@ var PST_STITCH_JUDGE = [
       var out = rows.join('\n'); if (out.length > 3500) out = '…' + out.slice(-3500);
       return '\n\n【任务进度（缝缝器替你记的：这个任务前几次调用里，你做过什么、读过什么、执行过什么。你看不到上几次的思考，以这份记录为准；已经做完的步骤不要重做，直接接着做下一步）】\n' + out;
     })();
-    var tp = aiTopics(wrM), cxA = aiContext(), cxStat = AI.ctxStat, cxF = aiFloorText(), cxS = AI.stitch ? '\n\n' + aiStitchCtx() : '', cxW = S && S.mode === 'edit' ? '\n\n' + aiWbContext() : '', ctx = cxA + cxF + prog + cxS + cxW, hist = AI.msgs.filter(function (m) { return m.role !== 'sys'; }).slice(-30), msgs = [{ role: 'system', content: AI_SYS + '\n\n' + AI_SYS_COPY + '\n\n' + aiNotalkFor(tp) + '\n\n' + AI_SYS_RULES + (aiLoopMax() > 0 ? '\n\n' + AI_SYS_LOOP : '') + (wrM ? '\n\n' + AI_SYS_WRITE : '\n\n' + (tp.rs ? AI_SYS_EDIT_RS : AI_SYS_RS_HINT)) + (S && S.mode === 'edit' ? '\n\n' + AI_SYS_WB : '') + (AI.stitch ? '\n\n' + AI_SYS_STITCH + '\n\n【缝合规则】\n' + aiPrompt('stitchPrompt') : '') + (AI.rulesSeen.write ? '\n\n【写提示词规则】\n' + aiPrompt('writeRules') : '') + (!AI.stitch && AI.rulesSeen.stitch ? '\n\n【缝合规则】\n' + aiPrompt('stitchPrompt') : '') + (aiKbOn() ? '\n\n' + AI_SYS_KB : '') + '\n\n【补充要求 / 人设（用户可编辑）】\n' + aiPrompt('chatPrompt') }];
+    var turnU = AI.msgs.filter(function (x) { return x.role === 'user' && !x.hidden && !x.auto; }).length, preAtt = false;
+    if (aiWriteLikely(wrM)) { if (!AI.rulesSeen.write) { AI.rulesSeen.write = true; preAtt = true; } AI.tagsGate = turnU; }   /* 提前附上写提示词规则；类型标签名单本来就一直在系统说明里，由它自己判断要不要读，这一轮不再拦 */
+    var tgS = aiTagsSys(), tp = aiTopics(wrM), cxA = aiContext(), cxStat = AI.ctxStat, cxF = aiFloorText(), cxS = AI.stitch ? '\n\n' + aiStitchCtx() : '', cxW = S && S.mode === 'edit' ? '\n\n' + aiWbContext() : '', ctx = cxA + cxF + prog + cxS + cxW, hist = AI.msgs.filter(function (m) { return m.role !== 'sys'; }).slice(-30), msgs = [{ role: 'system', content: AI_SYS + '\n\n' + AI_SYS_COPY + '\n\n' + aiNotalkFor(tp) + '\n\n' + AI_SYS_RULES + (aiLoopMax() > 0 ? '\n\n' + AI_SYS_LOOP : '') + (wrM ? '\n\n' + AI_SYS_WRITE : '\n\n' + (tp.rs ? AI_SYS_EDIT_RS : AI_SYS_RS_HINT)) + (S && S.mode === 'edit' ? '\n\n' + AI_SYS_WB : '') + (AI.stitch ? '\n\n' + AI_SYS_STITCH + '\n\n【缝合规则】\n' + aiPrompt('stitchPrompt') : '') + (AI.rulesSeen.write ? '\n\n【写提示词规则】\n' + aiPrompt('writeRules') : '') + (tgS ? '\n\n' + tgS : '') + (!AI.stitch && AI.rulesSeen.stitch ? '\n\n【缝合规则】\n' + aiPrompt('stitchPrompt') : '') + (aiKbOn() ? '\n\n' + AI_SYS_KB : '') + '\n\n【补充要求 / 人设（用户可编辑）】\n' + aiPrompt('chatPrompt') }];
     var attBudget = 450000, imgIdx = -1, hasImg = false;
     for (var qi = hist.length - 1; qi >= 0; qi--) if (hist[qi].imgs && hist[qi].imgs.length) { imgIdx = qi; break; }
     var attOf = {};
@@ -6555,8 +6587,8 @@ var PST_STITCH_JUDGE = [
       var out = [], sys0 = String(msgs[0].content || ''), lastI = msgs.length - 1;
       function put(n, s) { s = String(s || ''); if (s.trim()) out.push({ n: n, s: s }); }
       var persona = aiPrompt('chatPrompt'), kbS = aiKbOn() ? AI_SYS_KB : '', wrS = AI.rulesSeen.write ? aiPrompt('writeRules') : '', stS = (AI.stitch || AI.rulesSeen.stitch) ? aiPrompt('stitchPrompt') : '';
-      var base = sys0; [persona, kbS, wrS, stS].forEach(function (p) { if (p) base = base.split(p).join(''); });
-      put('系统说明（固定的规则）', base); put('人设（补充要求）', persona); put('知识库说明', kbS); put('写提示词规则', wrS); put('缝合规则', stS);
+      var base = sys0; [persona, kbS, wrS, stS, tgS].forEach(function (p) { if (p) base = base.split(p).join(''); });
+      put('系统说明（固定的规则）', base); put('人设（补充要求）', persona); put('知识库说明', kbS); put('写提示词规则', wrS); put('缝合规则', stS); put('条目类型写法（标签名；读过的带正文）', tgS);
       if (cxStat) { put('预设目录（' + cxStat.n + ' 个条目的标题和字数）', cxStat.dir); (cxStat.fl || []).forEach(function (f) { put('已读条目 ' + f.n, f.t); }); put('正则与脚本列表', cxStat.rs); }
       put('聊天楼层资料', cxF); put('任务进度记录', prog); put('缝合资料', cxS); put('世界书条目', cxW); put('知识库检索结果', AI.kbText);
       var hs = msgs.slice(1, lastI).map(function (x) { return typeof x.content === 'string' ? x.content : (x.content || []).map(function (y) { return y.text || ''; }).join(''); }).join('\n');
@@ -6582,6 +6614,7 @@ var PST_STITCH_JUDGE = [
       if (AI.tok !== sess) { aiBgDone(key0, sess, raw); return; }
       AI.newKeys = {}; AI.batchNew = {};
       var pr = aiParse(raw), pre = aiPreOps(pr.ops), ops = pre.rest, notes = [];
+      if (preAtt) notes.push('📜 这次像是要写提示词，「写提示词规则」已经提前附上了（省一次调用）。');
       if (pr.more && aiLoopMax() > 0 && pr.err) pr.err = pr.err.replace('对它说「继续」，它会接着做后面的。', '执行完会自动接着做后面的。').replace('（对它说「继续」，让它分批、每批短一点再给）', '（会自动让它分批、每批短一点再给）');
       if (pre.wbDenied && pre.wbDenied.length) notes.push('🚫 小嘎巴想读这些世界书条目，但它们被你屏蔽了，没给它看：' + pre.wbDenied.join('、') + '。');
       var RN = { write: '写提示词规则', stitch: '缝合规则' };
@@ -6591,15 +6624,31 @@ var PST_STITCH_JUDGE = [
       if (repRead) rulesRetry = '【缝缝器】你要读的这几条早就读过了，全文就在【已授权全文的条目】里，不要再 request_read。请直接给出这次的操作单（<ops>…</ops>），或者用一句话问用户。';
       if (repRules) rulesRetry = '【缝缝器】你要读的规则早就附在你的系统说明里了（看「【缝合规则】」「【写提示词规则】」那几段），不要再申请读取，直接按现有的资料继续做。';
       if (pre.rules && pre.rules.length) { pre.rules.forEach(function (k) { AI.rulesSeen[k] = true; }); notes.push('📜 小嘎巴去看了：' + pre.rules.map(function (k) { return '「' + RN[k] + '」'; }).join('、')); }
+      AI.tagsSeen = AI.tagsSeen || {};
+      var turnN = AI.msgs.filter(function (x) { return x.role === 'user' && !x.hidden && !x.auto; }).length;
+      if (pre.tags && pre.tags.length) {
+        AI.tagsGate = turnN;
+        var tagNew = pre.tags.filter(function (n) { return !AI.tagsSeen[n]; });
+        pre.tags.forEach(function (n) { AI.tagsSeen[n] = true; });
+        if (tagNew.length) notes.push('🏷 小嘎巴去看了条目类型的写法：' + tagNew.map(function (n) { return '「' + n + '」'; }).join('、'));
+        else if (!rulesRetry) rulesRetry = '【缝缝器】你要读的条目类型写法早就附在你的系统说明里了（看「【「…」类条目的写法】」那几段），不要再申请读取，直接按现有的资料继续做。';
+      }
+      if (pre.tagsBad && pre.tagsBad.length) rulesRetry = '【缝缝器】没有这几个条目类型：' + pre.tagsBad.join('、') + '。现有的类型是：' + wtList().map(function (t) { return t.n; }).join('、') + '。请只用这些名字重新读取；要写的条目不属于它们，就不用读，直接按【写提示词规则】来写。';
       if (!pre.handled && ops.length) {
         var needW = ops.some(function (o) { return o.op === 'rewrite' || (o.op === 'add' && !(AI.stitch && /\{\{(get|set|add)var::/.test(String(o.content || '')) && !/[\u4e00-\u9fa5]{30}/.test(String(o.content || '').replace(/\{\{[^}]*\}\}/g, '')))); }), needS = !AI.stitch && ops.some(function (o) { return o.op === 'add' || o.op === 'var_line' || o.op === 'stitch'; });
         var miss = []; if (needW && !AI.rulesSeen.write) miss.push('write'); if (needS && !AI.rulesSeen.stitch) miss.push('stitch');
-        if (miss.length && AI.depth < 8) {
+        var tagGate = !!(needW && wtList().length && AI.tagsGate !== turnN);   /* 每一轮对话里，第一次要写条目内容时，必须先扫一眼类型标签名单 */
+        if ((miss.length || tagGate) && AI.depth < 8) {
           miss.forEach(function (k) { AI.rulesSeen[k] = true; });
+          if (tagGate) AI.tagsGate = turnN;
           ops = []; again = true;
           var mn = miss.map(function (k) { return '「' + RN[k] + '」'; }).join('、');
-          rulesRetry = '【缝缝器】你刚才给的操作单涉及' + mn + '，但你还没读过，所以这批操作我先没执行。规则现在已经附在系统说明里了，请对照规则，重新给出这次的操作单。';
-          notes.push('📜 小嘎巴还没看' + mn + '就想动手，缝缝器先拦下了这批操作，让它对照规则重新给。');
+          var tgMsg = '请先对照系统说明里【条目类型标签的写法】那份名单，扫一眼这次要写或改的条目属于不属于其中某一类：属于就先用 read_tags 读取那一类的写法，读完再给操作单；名单里没有合适的类型，就不用读，直接按【写提示词规则】重新给出这批操作单。';
+          rulesRetry = miss.length
+            ? '【缝缝器】你刚才给的操作单涉及' + mn + '，但你还没读过，所以这批操作我先没执行。规则现在已经附在系统说明里了，请对照规则，重新给出这次的操作单。' + (tagGate ? '另外，' + tgMsg : '')
+            : '【缝缝器】你刚才给的操作单要写或改条目的提示词内容，缝缝器先拦下了这批操作。' + tgMsg;
+          if (miss.length) notes.push('📜 小嘎巴还没看' + mn + '就想动手，缝缝器先拦下了这批操作，让它对照规则重新给。');
+          if (tagGate) notes.push('🏷 写条目内容前要先扫一眼类型标签：缝缝器先拦下了这批操作，让小嘎巴对照标签名单，有匹配的先去读，没有就直接写。');
         }
       }
       if (pre.handled) {
@@ -6900,10 +6949,9 @@ var PST_STITCH_JUDGE = [
     AI.drawer = h('div', { class: 'pst-aid' });
     AI.tt = h('div', { class: 'tt', style: 'touch-action:none;cursor:ns-resize', text: '🌱 小嘎巴' });   /* 标题和顶上的小横条都能按住上下拖，调窗口高度 */
     AI.grab = h('div', { class: 'pst-aig', title: '按住上下拖动可以调窗口高度；双击恢复默认' }, [h('i')]);
-    AI.statRow = h('div', { style: 'flex:none;position:relative' }, [AI.stat, h('button', { class: 'pst-ib', style: 'position:absolute;left:6px;top:50%;transform:translateY(-50%);width:34px;height:30px;font-size:17px;z-index:2', text: '☰', title: '对话记录', onclick: aiDrawerOpen }), h('button', { class: 'pst-ib', style: 'position:absolute;right:52px;top:50%;transform:translateY(-50%);width:34px;height:30px;font-size:20px;z-index:2', text: '＋', title: '新对话（旧的对话记在左边 ☰ 里）', onclick: aiConvNew })]);
+    AI.statRow = h('div', { style: 'flex:none;position:relative' }, [AI.stat, h('button', { class: 'pst-ib', style: 'position:absolute;left:6px;top:50%;transform:translateY(-50%);width:34px;height:30px;font-size:17px;z-index:2', text: '☰', title: '对话记录', onclick: aiDrawerOpen }), h('button', { class: 'pst-ib', style: 'position:absolute;right:52px;top:50%;transform:translateY(-50%);width:34px;height:30px;font-size:20px;z-index:2', text: '＋', title: '新对话（旧的对话记在左边 ☰ 里）', onclick: aiConvNew }), h('button', { class: 'pst-ib', style: 'position:absolute;right:6px;top:50%;transform:translateY(-50%);width:34px;height:30px;font-size:18px;z-index:2', text: '🗂', title: '操作单记录（最近 10 份）', onclick: aiArchiveDialog })]);
     AI.panel = h('div', { class: 'pst-aip' }, [
       AI.grab, h('div', { class: 'pst-aih' }, [AI.tt, AI.authBtn, AI.scopeBtn, AI.qtBtn,
-        h('button', { class: 'pst-ib', text: '🗂', title: '最近的操作单', onclick: aiArchiveDialog }),
         h('button', { class: 'pst-ib', html: SVG.close, onclick: function () { AI.panel.classList.remove('on'); } })]),
       AI.statRow, AI.box, AI.attBar, h('div', { class: 'pst-aif' }, [AI.input, AI.plusBtn, AI.fi, AI.sendBtn]), AI.drawer]);
     /* 小嘎巴窗口的高度/位置只在打开时算一次，用 top + 像素高度定死。
@@ -6977,7 +7025,7 @@ var PST_STITCH_JUDGE = [
   function aiReset() {
     if (AI.busy && AI.ctrl && AI.chatKey && !(AI.queue && AI.queue.running)) AI.bg[AI.chatKey] = { tok: AI.tok, ctrl: AI.ctrl };
     else if (AI.ctrl) { try { AI.ctrl.abort(); } catch (e) {} }
-    AI.tok = {}; AI.forS = S; AI.msgs = []; AI.floorOnce = null; AI.floorHtml = true; AI.rulesSeen = {}; AI.scope = {}; AI.loaded = {}; AI.rsLoaded = {}; AI.stitch = null; AI.wbScope = {}; AI.wbLoaded = {}; AI.kbText = ''; AI.depth = 0; AI.loop = 0; AI.more = false; AI.refMap = {}; AI.queue = null; AI.chatKey = ''; AI.busy = false; AI.ctrl = null; AI.granted = false; AI.auth = false; AI.newKeys = {}; AI.scopeSeen = {}; aiScopeAuto();
+    AI.tok = {}; AI.forS = S; AI.msgs = []; AI.floorOnce = null; AI.floorHtml = true; AI.rulesSeen = {}; AI.tagsSeen = {}; AI.tagsGate = 0; AI.scope = {}; AI.loaded = {}; AI.rsLoaded = {}; AI.stitch = null; AI.wbScope = {}; AI.wbLoaded = {}; AI.kbText = ''; AI.depth = 0; AI.loop = 0; AI.more = false; AI.refMap = {}; AI.queue = null; AI.chatKey = ''; AI.busy = false; AI.ctrl = null; AI.granted = false; AI.auth = false; AI.newKeys = {}; AI.scopeSeen = {}; aiScopeAuto();
     aiDrawerClose();
     AI.chatBase = aiBaseKey(); AI.chatId = AI.chatBase ? aiConvCur(AI.chatBase) : 'm'; AI.chatKey = AI.chatBase ? aiConvKey(AI.chatBase, AI.chatId) : '';   /* 当前这个预设下正在用的那个对话 */
     var oldQ = AI.chatKey && lsGet('queue_' + AI.chatKey, null);
