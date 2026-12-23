@@ -4012,6 +4012,29 @@ var PST_STITCH_JUDGE = [
     return best;
   }
   function wtCotNote(tg) { return tg ? '【本预设思维链的包裹标签】这个预设的思考过程用 <' + tg + '> 和 </' + tg + '> 包裹。卡CoT 条目里如果需要写思考的开始、结束标签，就用 <' + tg + '>…</' + tg + '>，不要自己另起别的标签名；如果写法里已经有自己的内部标签（比如锁定步骤用的标签），那个照旧。' : ''; }
+  function wtRestoreDialog(done) {
+    var st = pstSettings(), have = wtList().map(function (x) { return x.n; }), items = [];
+    (st.writeTagsTrash || []).forEach(function (x) { items.push({ n: x.n, r: x.r || '', from: 'trash', t: x }); });
+    WT_DEF.forEach(function (n) { if (have.indexOf(n) < 0 && !items.some(function (x) { return x.n === n && x.from === 'def'; })) items.push({ n: n, r: WT_RULES[n] || '', from: 'def' }); });
+    if (!items.length) { toast('没有可以恢复的标签'); return; }
+    var boxes = items.map(function (x) {
+      var cb = h('input', { type: 'checkbox' });
+      var sub = x.from === 'trash' ? '最近删除的' + (x.t && x.t.t ? '（' + new Date(x.t.t).toLocaleString('zh-CN', { hour12: false }) + '）' : '') : '内置默认写法';
+      return { cb: cb, row: h('label', { style: 'display:flex;gap:10px;align-items:center;padding:6px 0' }, [cb, h('span', { style: 'display:flex;flex-direction:column;min-width:0' }, [h('span', { text: x.n + (String(x.r || '').trim() ? '' : '（没有写法）') }), h('small', { style: 'opacity:.6', text: sub })])]) };
+    });
+    var list = h('div', { style: 'max-height:50vh;overflow-y:auto;overscroll-behavior:contain' }, boxes.map(function (b) { return b.row; }));
+    dialog('恢复标签', '勾选要恢复的标签（连同它的写法一起恢复），点「确认恢复」。', [{ text: '取消' }, { text: '确认恢复', primary: true, fn: function () {
+      var picked = items.filter(function (x, i) { return boxes[i].cb.checked; });
+      if (!picked.length) { toast('没有选中任何标签'); return false; }
+      wtList(); var a = pstSettings().writeTags, tr = pstSettings().writeTagsTrash || [];
+      picked.forEach(function (x) {
+        var n = x.n; if (a.some(function (z) { return z.n === n; })) n = n + '（恢复）';
+        a.push({ n: n, r: x.r || '' });
+        if (x.from === 'trash') tr = tr.filter(function (z) { return z !== x.t; });
+      });
+      pstSettings().writeTagsTrash = tr; pstSave(); if (done) done(); toast('已恢复 ' + picked.length + ' 个标签');
+    } }], list);
+  }
   function wtRules(n) { var t = wtList().filter(function (x) { return x.n === n; })[0]; return t ? String(t.r || '').trim() : ''; }
   function aiFillSys(tag) {
     var base = aiFillPrompt();
@@ -4027,7 +4050,7 @@ var PST_STITCH_JUDGE = [
     var req = h('textarea', { class: 'pst-ta', style: 'height:84px', placeholder: '想怎么写，可以写下要求（也可以不写）。例：改成第二人称、精简到 100 字内、补上变量 xx' });
     var cotIn = h('input', { type: 'text', placeholder: '思维链标签名，例：EcoT 或 story-record（已自动识别，可改）', style: 'width:100%;box-sizing:border-box;height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--bd2);background:var(--bg);color:var(--tx);font-size:15px;display:none' });
     cotIn.value = wtDetectCot();
-    var selBtn = h('button', { class: 'pst-selb', style: 'width:100%;justify-content:space-between;border:2px solid var(--ac);border-radius:12px;background:transparent;color:var(--tx)', onclick: function () { grid.style.display = grid.style.display === 'none' ? 'grid' : 'none'; selLbl(); } });
+    var selBtn = h('button', { class: 'pst-selb', style: 'width:100%;justify-content:space-between;border:1px solid var(--bd);border-radius:12px;background:var(--bg);color:var(--tx)', onclick: function () { grid.style.display = grid.style.display === 'none' ? 'grid' : 'none'; selLbl(); } });
     var grid = h('div', { style: 'display:none;grid-template-columns:repeat(4,1fr);gap:6px' });
     function selLbl() { selBtn.innerHTML = ''; selBtn.appendChild(h('span', { text: '条目类型：' + (tag === WT_OTHER ? '其他（普通条目）' : tag) })); selBtn.appendChild(h('span', { style: 'display:inline-flex;transition:transform .15s;transform:rotate(' + (grid.style.display === 'none' ? 0 : 180) + 'deg)', html: SVG.chev })); }
     function drawGrid() {
@@ -4207,9 +4230,10 @@ var PST_STITCH_JUDGE = [
         ta.value = t.r || '';
         ta.addEventListener('change', function () { t.r = ta.value; pstSave(); draw(); });
         wrap.appendChild(ta);
-        wrap.appendChild(h('button', { class: 'pst-gb', text: '删除这个标签', onclick: function () { dialog('删除标签「' + t.n + '」？', '这个标签和它写的写法会一起删掉，删了找不回来。', [{ text: '取消' }, { text: '删除', primary: true, fn: function () { var a = pstSettings().writeTags; a.splice(a.indexOf(t), 1); pstSave(); draw(); toast('已删除标签'); } }]); } }));
+        wrap.appendChild(h('button', { class: 'pst-gb', text: '删除这个标签', onclick: function () { dialog('删除标签「' + t.n + '」？', '这个标签和它写的写法会一起删掉，删了找不回来。', [{ text: '取消' }, { text: '删除', primary: true, fn: function () { var st2 = pstSettings(), a = st2.writeTags; a.splice(a.indexOf(t), 1); st2.writeTagsTrash = [{ n: t.n, r: t.r || '', t: Date.now() }].concat(st2.writeTagsTrash || []).slice(0, 10); pstSave(); draw(); toast('已删除标签（可以在「恢复标签」里找回）'); } }]); } }));
       });
       var nin = h('input', { type: 'text', placeholder: '新标签名，例如：破限', style: 'flex:1;min-width:0;height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--bd2);background:var(--bg);color:var(--tx);font-size:15px' });
+      wrap.appendChild(h('button', { class: 'pst-gb', text: '↩ 恢复标签（已删除的和内置默认的）', onclick: function () { wtRestoreDialog(draw); } }));
       wrap.appendChild(h('div', { style: 'display:flex;gap:8px' }, [nin, h('button', { class: 'pst-pb', text: '新增', onclick: function () {
         var n = nin.value.trim(); if (!n) return;
         if (n === WT_OTHER || wtList().some(function (x) { return x.n === n; })) { toast('已经有这个标签了'); return; }
