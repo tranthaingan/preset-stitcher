@@ -3809,12 +3809,14 @@ var PST_STITCH_JUDGE = [
   }
   function aiEntryPick() {
     var m = aiModal('✍️ 写条目'), sel = [], tagOf = {};
+    var hh0 = m.d.querySelector('h3'); hh0.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px';
+    hh0.appendChild(h('span', { style: 'width:98px;flex:none;font-size:14px;font-weight:600;padding-left:12px;box-sizing:border-box;margin-right:4px', text: '类型' }));
     S.used.concat(S.unused).forEach(function (it) {
       if (it.p.marker) return;
       var sh = isShield(it), nm = cleanName(it.p.name) || '（未命名）';
       var cb = h('input', { type: 'checkbox', onchange: function () { if (cb.checked) sel.push(it); else sel.splice(sel.indexOf(it), 1); } });
       if (sh) cb.disabled = true;
-      var tb = h('button', { class: 'pst-selb', style: 'flex:none;max-width:42%;min-width:84px;justify-content:space-between;border:1.5px solid var(--tx);color:var(--tx)', onclick: function () {
+      var tb = h('button', { class: 'pst-selb', style: 'flex:none;width:98px;justify-content:space-between;border:2px solid var(--ac);border-radius:12px;background:transparent;color:var(--tx)', onclick: function () {
         selMenu(tb, wtList().map(function (t) { return t.n; }).concat([WT_OTHER]).map(function (n) { return { text: n, fn: function () { tagOf[it.p.identifier] = n; tbl(); } }; }));
       } });
       function tbl() { tb.innerHTML = ''; tb.appendChild(h('span', { style: 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap', text: tagOf[it.p.identifier] || WT_OTHER })); tb.appendChild(h('span', { style: 'display:inline-flex;flex:none', html: SVG.chev })); }
@@ -4025,7 +4027,7 @@ var PST_STITCH_JUDGE = [
     var req = h('textarea', { class: 'pst-ta', style: 'height:84px', placeholder: '想怎么写，可以写下要求（也可以不写）。例：改成第二人称、精简到 100 字内、补上变量 xx' });
     var cotIn = h('input', { type: 'text', placeholder: '思维链标签名，例：EcoT 或 story-record（已自动识别，可改）', style: 'width:100%;box-sizing:border-box;height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--bd2);background:var(--bg);color:var(--tx);font-size:15px;display:none' });
     cotIn.value = wtDetectCot();
-    var selBtn = h('button', { class: 'pst-selb', style: 'width:100%;justify-content:space-between;border:1.5px solid var(--tx);color:var(--tx)', onclick: function () { grid.style.display = grid.style.display === 'none' ? 'grid' : 'none'; selLbl(); } });
+    var selBtn = h('button', { class: 'pst-selb', style: 'width:100%;justify-content:space-between;border:2px solid var(--ac);border-radius:12px;background:transparent;color:var(--tx)', onclick: function () { grid.style.display = grid.style.display === 'none' ? 'grid' : 'none'; selLbl(); } });
     var grid = h('div', { style: 'display:none;grid-template-columns:repeat(4,1fr);gap:6px' });
     function selLbl() { selBtn.innerHTML = ''; selBtn.appendChild(h('span', { text: '条目类型：' + (tag === WT_OTHER ? '其他（普通条目）' : tag) })); selBtn.appendChild(h('span', { style: 'display:inline-flex;transition:transform .15s;transform:rotate(' + (grid.style.display === 'none' ? 0 : 180) + 'deg)', html: SVG.chev })); }
     function drawGrid() {
@@ -4205,7 +4207,7 @@ var PST_STITCH_JUDGE = [
         ta.value = t.r || '';
         ta.addEventListener('change', function () { t.r = ta.value; pstSave(); draw(); });
         wrap.appendChild(ta);
-        wrap.appendChild(h('button', { class: 'pst-gb', text: '删除这个标签', onclick: function () { var a = pstSettings().writeTags; a.splice(a.indexOf(t), 1); pstSave(); draw(); toast('已删除标签'); } }));
+        wrap.appendChild(h('button', { class: 'pst-gb', text: '删除这个标签', onclick: function () { dialog('删除标签「' + t.n + '」？', '这个标签和它写的写法会一起删掉，删了找不回来。', [{ text: '取消' }, { text: '删除', primary: true, fn: function () { var a = pstSettings().writeTags; a.splice(a.indexOf(t), 1); pstSave(); draw(); toast('已删除标签'); } }]); } }));
       });
       var nin = h('input', { type: 'text', placeholder: '新标签名，例如：破限', style: 'flex:1;min-width:0;height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--bd2);background:var(--bg);color:var(--tx);font-size:15px' });
       wrap.appendChild(h('div', { style: 'display:flex;gap:8px' }, [nin, h('button', { class: 'pst-pb', text: '新增', onclick: function () {
