@@ -6297,7 +6297,7 @@ var PST_STITCH_JUDGE = [
       } });
       ls.appendChild(h('div', { class: 'it' + (c.id === cur ? ' cur' : '') }, [
         h('div', { class: 'ti', onclick: function () { aiConvSwitch(c.id); } }, [h('b', { text: (c.locked ? '🔒 ' : '') + aiConvTitle(base, c) }), h('i', { text: sub })]),
-        h('button', { class: 'pst-ib', text: c.locked ? '🔓' : '🔒', title: c.locked ? '解除锁定' : '锁住：不会被自动清掉', onclick: function () { aiConvLock(c.id); } }),
+        h('button', { class: 'pst-ib', style: c.locked ? 'border-color:var(--ac)' : '', text: c.locked ? '🔒' : '🔓', title: c.locked ? '已锁住（点一下解锁）' : '点一下锁住：不会被自动清掉', onclick: function () { aiConvLock(c.id); } }),
         h('button', { class: 'pst-ib', text: '✎', title: '改标题', onclick: function () { aiConvRename(c.id); } }),
         del
       ]));
@@ -6776,7 +6776,7 @@ var PST_STITCH_JUDGE = [
   function aiBuild() {
     if (AI.fab) return;
     AI.box = h('div', { class: 'pst-aim' });
-    AI.stat = h('div', { style: 'flex:none;padding:6px 46px;font-size:13px;font-weight:700;border-bottom:1px solid var(--bd);text-align:center;color:var(--dim)', text: '' });
+    AI.stat = h('div', { style: 'flex:none;padding:6px 92px 6px 46px;font-size:13px;font-weight:700;border-bottom:1px solid var(--bd);text-align:center;color:var(--dim)', text: '' });
     AI.input = h('textarea', { class: 'pst-ta', rows: 1, style: 'flex:1;width:auto;height:44px;min-height:44px;max-height:110px', placeholder: '跟小助手说你想怎么调整…' });
     AI.input.addEventListener('keydown', function (e) { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); aiSend(); } });
     AI.fi = D.createElement('input'); AI.fi.type = 'file'; AI.fi.multiple = true; AI.fi.style.display = 'none';
@@ -6791,10 +6791,9 @@ var PST_STITCH_JUDGE = [
     AI.drawer = h('div', { class: 'pst-aid' });
     AI.tt = h('div', { class: 'tt', style: 'touch-action:none;cursor:ns-resize', text: '🌱 小嘎巴' });   /* 标题和顶上的小横条都能按住上下拖，调窗口高度 */
     AI.grab = h('div', { class: 'pst-aig', title: '按住上下拖动可以调窗口高度；双击恢复默认' }, [h('i')]);
-    AI.statRow = h('div', { style: 'flex:none;position:relative' }, [AI.stat, h('button', { class: 'pst-ib', style: 'position:absolute;left:6px;top:50%;transform:translateY(-50%);width:34px;height:30px;font-size:17px;z-index:2', text: '☰', title: '对话记录', onclick: aiDrawerOpen })]);
+    AI.statRow = h('div', { style: 'flex:none;position:relative' }, [AI.stat, h('button', { class: 'pst-ib', style: 'position:absolute;left:6px;top:50%;transform:translateY(-50%);width:34px;height:30px;font-size:17px;z-index:2', text: '☰', title: '对话记录', onclick: aiDrawerOpen }), h('button', { class: 'pst-ib', style: 'position:absolute;right:52px;top:50%;transform:translateY(-50%);width:34px;height:30px;font-size:20px;z-index:2', text: '＋', title: '新对话（旧的对话记在左边 ☰ 里）', onclick: aiConvNew })]);
     AI.panel = h('div', { class: 'pst-aip' }, [
       AI.grab, h('div', { class: 'pst-aih' }, [AI.tt, AI.authBtn, AI.scopeBtn, AI.qtBtn,
-        h('button', { class: 'pst-ib', text: '＋', style: 'font-size:22px', title: '新对话（旧的对话记在左上角 ☰ 里）', onclick: aiConvNew }),
         h('button', { class: 'pst-ib', text: '🗂', title: '最近的操作单', onclick: aiArchiveDialog }),
         h('button', { class: 'pst-ib', html: SVG.close, onclick: function () { AI.panel.classList.remove('on'); } })]),
       AI.statRow, AI.box, AI.attBar, h('div', { class: 'pst-aif' }, [AI.input, AI.plusBtn, AI.fi, AI.sendBtn]), AI.drawer]);
