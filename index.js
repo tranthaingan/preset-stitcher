@@ -233,6 +233,7 @@ function pstStart() {
   function setNote(text) { return h('div', { class: 'pst-pn', style: 'padding:0', text: text }); }
   function shUI() { var o = lsGet('shui', null) || {}; return { edit: o.edit === true, write: o.write !== false, stitch: o.stitch !== false }; }
   var SHUI_OPEN = false;
+  function chevI(open) { return h('span', { style: 'display:inline-flex;flex:none;transition:transform .15s;transform:rotate(' + (open ? 180 : 0) + 'deg)', html: SVG.chev }); }
   function lookSection() {
     var wrap = h('div', { style: 'display:flex;flex-direction:column;gap:10px' });
     function draw() {
@@ -247,13 +248,15 @@ function pstStart() {
       wrap.appendChild(role);
       wrap.appendChild(setRow('分组用多种颜色区分（花哨）', gc, function () { lsSet('gcolor', !(lsGet('gcolor', false) === true)); applyTheme(); draw(); }));
       wrap.appendChild(setNote(gc ? '现在每个分组一种颜色。' : '现在是简洁样式：所有分组同一种颜色，底色不透明。'));
-      wrap.appendChild(h('button', { class: 'pst-pi sq', style: 'min-height:48px;padding:10px 14px;border-width:1px;display:flex;align-items:center;justify-content:space-between', onclick: function () { SHUI_OPEN = !SHUI_OPEN; draw(); } }, [h('span', { text: '是否启用屏蔽按钮' }), h('span', { style: 'font-size:20px', text: SHUI_OPEN ? '▴' : '▾' })]));
+      wrap.appendChild(h('button', { class: 'pst-pi sq', style: 'min-height:48px;padding:10px 14px;border-width:1px;display:flex;align-items:center;justify-content:space-between', onclick: function () { SHUI_OPEN = !SHUI_OPEN; draw(); } }, [h('span', { text: '是否启用屏蔽按钮' }), chevI(SHUI_OPEN)]));
       if (SHUI_OPEN) {
         [['edit', '当前启用预设界面'], ['write', '写预设界面'], ['stitch', '预设缝合界面']].forEach(function (t) {
           wrap.appendChild(setRow(t[1], shUI()[t[0]], function () { var o = shUI(); o[t[0]] = !o[t[0]]; lsSet('shui', o); draw(); if (S) render(); }));
         });
         wrap.appendChild(setNote('勾选：条目上显示 🚫，新增空条目收进「⋯」。不勾：条目上显示 ＋，屏蔽收进「⋯」。'));
       }
+      wrap.appendChild(h('div', { style: 'height:1px;background:var(--bd);margin:6px 0' }));
+      wrap.appendChild(nativeSection());
     }
     draw();
     return wrap;
@@ -276,7 +279,7 @@ function pstStart() {
   var THEME_TAB = 'look';
   function themeDialog() {
     var secs = [['look', '外观', lookSection]];
-    secs.push(['native', '原生界面', nativeSection]); secs.push(['wlib', '预设库', wlibSection]);
+    secs.push(['prompts', '提示词', aiPromptSection]); secs.push(['wlib', '预设库', wlibSection]);
     secs.push(['ai', 'AI小助手', aiSettingsSection]); secs.push(['vars', '变量模板', varTplSection]);
     if (!secs.some(function (x) { return x[0] === THEME_TAB; })) THEME_TAB = 'look';
     var bar = h('div', { class: 'pst-tabs' }), pane = h('div', { style: 'flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:14px 14px 18px' });
@@ -4182,7 +4185,7 @@ var PST_STITCH_JUDGE = [
       AI_PROMPTS.filter(function (o) { return !o.hide; }).forEach(function (o) {
         var custom = !!String(pstSettings()[o.k] || '').trim();
         wrap.appendChild(h('button', { class: 'pst-pi sq' + (open[o.k] ? ' on' : ''), style: 'min-height:46px;padding:10px 14px', onclick: function () { open[o.k] = !open[o.k]; draw(); } },
-          [h('span', { class: 'nm', text: o.name + (custom ? '（已修改）' : '') }), h('span', { class: 'ct', text: open[o.k] ? '收起 ∧' : '编辑 ∨' })]));
+          [h('span', { class: 'nm', text: o.name + (custom ? '（已修改）' : '') }), h('span', { class: 'ct', style: 'display:inline-flex' }, [chevI(open[o.k])])]));
         if (!open[o.k]) return;
         var ta = h('textarea', { class: 'pst-ta', style: 'height:220px;min-height:160px;font-size:13px' });
         ta.value = aiPrompt(o.k);
@@ -4196,7 +4199,7 @@ var PST_STITCH_JUDGE = [
       wtList().forEach(function (t, ti) {
         var key = 'wt_' + ti;
         wrap.appendChild(h('button', { class: 'pst-pi sq' + (open[key] ? ' on' : ''), style: 'min-height:46px;padding:10px 14px', onclick: function () { open[key] = !open[key]; draw(); } },
-          [h('span', { class: 'nm', text: t.n + (String(t.r || '').trim() ? '' : '（还没写）') }), h('span', { class: 'ct', text: open[key] ? '收起 ∧' : '编辑 ∨' })]));
+          [h('span', { class: 'nm', text: t.n + (String(t.r || '').trim() ? '' : '（还没写）') }), h('span', { class: 'ct', style: 'display:inline-flex' }, [chevI(open[key])])]));
         if (!open[key]) return;
         var ta = h('textarea', { class: 'pst-ta', style: 'height:220px;min-height:160px;font-size:13px', placeholder: '写这类条目该怎么写：结构、标题命名、常用符号、必须保留的东西、参考例子…' });
         ta.value = t.r || '';
@@ -4215,7 +4218,7 @@ var PST_STITCH_JUDGE = [
     return wrap;
   }
   function aiSettingsSection() {
-    var wrap = h('div', { style: 'display:flex;flex-direction:column;gap:10px' }), outTxt = '', prompts = aiPromptSection(), kbBox = kbSection(), models = [], mMsg = '';
+    var wrap = h('div', { style: 'display:flex;flex-direction:column;gap:10px' }), outTxt = '', kbBox = kbSection(), models = [], mMsg = '';
     function label(t) { return h('div', { style: 'font-weight:600;font-size:14px;margin-top:2px', text: t }); }
     function draw() {
       wrap.innerHTML = '';
@@ -4302,9 +4305,6 @@ var PST_STITCH_JUDGE = [
       wrap.appendChild(h('div', { style: 'height:1px;background:var(--bd);margin:6px 0' }));
       wrap.appendChild(label('问答小助手的知识库（世界书）'));
       wrap.appendChild(kbBox);
-      wrap.appendChild(h('div', { style: 'height:1px;background:var(--bd);margin:6px 0' }));
-      wrap.appendChild(label('提示词'));
-      wrap.appendChild(prompts);
     }
     draw();
     return wrap;
@@ -6103,7 +6103,7 @@ var PST_STITCH_JUDGE = [
       if (msg) wrap.appendChild(h('div', { class: 'pst-pn', style: 'padding:0;white-space:pre-wrap;word-break:break-all', text: msg }));
       if (up.length) {
         var onN = up.filter(function (n) { return sel.indexOf(n) >= 0; }).length;
-        wrap.appendChild(h('button', { class: 'pst-gb', style: 'width:100%;height:44px;justify-content:flex-start;padding:0 14px;font-size:14px;font-weight:700', text: (upOpen ? '▾ ' : '▸ ') + '📦 已上传的世界书（' + up.length + ' 本，启用 ' + onN + ' 本）', onclick: function () { upOpen = !upOpen; draw(); } }));
+        wrap.appendChild(h('button', { class: 'pst-gb', style: 'width:100%;height:44px;justify-content:space-between;padding:0 14px;font-size:14px;font-weight:700', onclick: function () { upOpen = !upOpen; draw(); } }, [h('span', { text: '📦 已上传的世界书（' + up.length + ' 本，启用 ' + onN + ' 本）' }), chevI(upOpen)]));
         if (upOpen) {
           var ul = h('div', { style: 'display:flex;flex-direction:column;gap:6px;max-height:240px;overflow-y:auto;overscroll-behavior:contain' });
           up.forEach(function (n) { ul.appendChild(setRow(n, sel.indexOf(n) >= 0, function () { toggle(n); })); });
@@ -6766,7 +6766,7 @@ var PST_STITCH_JUDGE = [
           list.appendChild(h('div', { style: 'display:flex;align-items:center;gap:8px;padding:8px 6px;border-left:3px solid ' + (g.color || PAL[0]) + ';background:var(--card);border-radius:6px;margin:3px 0' }, [
             ck(st, function () { put(mem.map(function (x) { return x.it; }), st !== 'on'); }),
             h('div', { style: 'flex:1;min-width:0;font-weight:700;font-size:14px', text: '分组：' + g.name + '（' + c + '/' + mem.length + '）' }),
-            h('button', { class: 'pst-ib', style: 'width:32px;height:32px', text: col[r.g] ? '▸' : '▾', onclick: function () { col[r.g] = !col[r.g]; draw(); } })]));
+            h('button', { class: 'pst-ib', style: 'width:32px;height:32px;transform:rotate(' + (col[r.g] ? 0 : 180) + 'deg)', html: SVG.chev, onclick: function () { col[r.g] = !col[r.g]; draw(); } })]));
           if (!col[r.g] || kw) shown.forEach(function (x) { list.appendChild(itemRow(x, 20)); });
         } else {
           list.appendChild(h('div', { style: 'font-size:12px;color:var(--dim);padding:6px 6px 0', text: '未分组' }));
@@ -6809,7 +6809,7 @@ var PST_STITCH_JUDGE = [
           wlist.appendChild(h('div', { style: 'display:flex;align-items:center;gap:8px;padding:8px 6px;background:var(--card);border-radius:6px;margin:3px 0' }, [
             ck(st, function () { if (mem.length) wput(mem, st !== 'on'); }),
             h('div', { style: 'flex:1;min-width:0;font-weight:700;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap', text: '📘 ' + b.name + '（' + b.src + '，' + c + '/' + mem.length + '）' + (b.err ? '读取失败' : '') }),
-            h('button', { class: 'pst-ib', style: 'width:32px;height:32px', text: wcol[b.name] === false ? '▾' : '▸', onclick: function () { wcol[b.name] = wcol[b.name] === false; wbDraw(); } })]));
+            h('button', { class: 'pst-ib', style: 'width:32px;height:32px;transform:rotate(' + (wcol[b.name] === false ? 180 : 0) + 'deg)', html: SVG.chev, onclick: function () { wcol[b.name] = wcol[b.name] === false; wbDraw(); } })]));
           if (wcol[b.name] === false || kw) shown.forEach(function (x) {
             var on = !!AI.wbScope[x.k];
             wlist.appendChild(h('div', { style: 'display:flex;align-items:center;gap:8px;padding:6px 6px 6px 20px' + (x.sh ? ';opacity:.55' : '') }, [
