@@ -3532,6 +3532,7 @@ var PST_STITCH_JUDGE = [
     { ico: '🎛', name: '条目单多选方案', sub: '哪些单选、哪些可多开', editOnly: true, pick: aiSwitchPick },
     { ico: '⚔️', name: '检查条目冲突', sub: '只看已启用的条目', text: '请帮我检查条目之间的提示词冲突，只检查、先不要改。只看已启用的条目，在读取范围内读取这些条目的正文，逐项核对：1）数值要求矛盾（字数、段落数、句长、人称、视角、时态）；2）同一件事两种相反的要求；3）输出格式或字段清单有两套；4）多条都自称最高优先级；5）同义不同词的术语混用；6）重复表达同一规则。最后给我一份清单：冲突点、涉及哪几个条目、建议保留哪条。我确认后你再动手。这个任务不需要查知识库，也不需要读任何规则，直接根据目录和条目正文来做。', noKb: true },
     { ico: '🏷', name: '标签检查', sub: 'XML 闭合 / 位置错乱', pick: aiTagPick },
+    { ico: '🔖', name: '标记条目类型', sub: '判断一次，长期有效，可手改', editOnly: true, pick: aiTagMark },
     { ico: '✍️', name: '写条目', sub: '多选条目：填充 / 润色', pick: aiEntryPick }
   ];
   function aiFramePick() {
@@ -3811,15 +3812,15 @@ var PST_STITCH_JUDGE = [
     var m = aiModal('✍️ 写条目'), sel = [], tagOf = {};
     var hh0 = m.d.querySelector('h3'); hh0.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px';
     hh0.appendChild(h('span', { style: 'width:98px;flex:none;font-size:14px;font-weight:600;padding-left:12px;box-sizing:border-box;margin-right:4px', text: '类型' }));
-    m.body.appendChild(h('div', { style: 'font-size:12px;color:var(--dim);line-height:1.5;padding:0 2px 6px', text: '右边的类型已经按条目的名字和内容自动猜好了，猜不准的点一下改；选单里每个类型后面有几个字的说明（写前先想、末尾强制自检……）。' }));
+    m.body.appendChild(h('div', { style: 'font-size:12px;color:var(--dim);line-height:1.5;padding:0 2px 6px', text: '右边的类型：标记过的用标记，没标过的按条目的名字和内容自动猜；猜不准的点一下改（改了会记住）；选单里每个类型后面有几个字的说明（写前先想、末尾强制自检……）。' }));
     S.used.concat(S.unused).forEach(function (it) {
       if (it.p.marker) return;
       var sh = isShield(it), nm = cleanName(it.p.name) || '（未命名）';
-      var g0 = sh ? '' : wtGuess(it); if (g0) tagOf[it.p.identifier] = g0;   /* 按名字和内容先猜一个类型，点右边可以改 */
+      var g0 = sh ? '' : (wtTagGet(it) || wtGuess(it)); if (g0) tagOf[it.p.identifier] = g0;   /* 先用标记过的类型，没标过的按名字和内容猜一个，点右边可以改 */
       var cb = h('input', { type: 'checkbox', onchange: function () { if (cb.checked) sel.push(it); else sel.splice(sel.indexOf(it), 1); } });
       if (sh) cb.disabled = true;
       var tb = h('button', { class: 'pst-selb', style: 'flex:none;width:98px;justify-content:space-between;border:2px solid var(--ac);border-radius:12px;background:transparent;color:var(--tx)', onclick: function () {
-        selMenu(tb, wtList().map(function (t) { return t.n; }).concat([WT_OTHER]).map(function (n) { return { text: n + (WT_SHORT[n] ? '　' + WT_SHORT[n] : ''), fn: function () { tagOf[it.p.identifier] = n; tbl(); } }; }));
+        selMenu(tb, wtList().map(function (t) { return t.n; }).concat([WT_OTHER]).map(function (n) { return { text: n + (WT_SHORT[n] ? '　' + WT_SHORT[n] : ''), fn: function () { tagOf[it.p.identifier] = n; wtTagSet(it, n); tbl(); } }; }));
       } });
       function tbl() { tb.innerHTML = ''; tb.appendChild(h('span', { style: 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap', text: tagOf[it.p.identifier] || WT_OTHER })); tb.appendChild(h('span', { style: 'display:inline-flex;flex:none', html: SVG.chev })); }
       tbl();
@@ -3992,6 +3993,19 @@ var PST_STITCH_JUDGE = [
     '其他': '不属于上面任何一类的普通条目（世界观、规则、格式要求等），按条目本身的内容写。'
   };
   var WT_SHORT = { '文风': '写作腔调', 'CoT': '写前先想', '卡CoT': '末尾强制自检', '防标记': '顶部随机头', '破限': '头部强硬声明' };
+  /* 标记过的类型：按「预设名 + 条目标识」记在设置里，标一次长期有效，手动随时能改 */
+  function wtTagKey() { return S ? (S.main || currentPresetName() || '') : ''; }
+  function wtTagGet(it) {
+    var st = pstSettings(), m = st.entryTags && st.entryTags[wtTagKey()], v = m && m[it.p.identifier];
+    if (!v) return '';
+    return v === WT_OTHER || wtList().some(function (t) { return t.n === v; }) ? v : '';
+  }
+  function wtTagSet(it, tag, noSave) {
+    var st = pstSettings(); st.entryTags = st.entryTags || {};
+    var k = wtTagKey(); st.entryTags[k] = st.entryTags[k] || {};
+    if (tag) st.entryTags[k][it.p.identifier] = tag; else delete st.entryTags[k][it.p.identifier];
+    if (!noSave) pstSave();
+  }
   function wtGuess(it) {
     var nm = cleanName(it.p.name) || '', t = String(it.p.content || ''), head = t.slice(0, 600), names = wtList().map(function (x) { return x.n; });
     var has = function (n) { return names.indexOf(n) >= 0; }, idx = S.used.indexOf(it), tot = S.used.length || 1;
@@ -4070,7 +4084,7 @@ var PST_STITCH_JUDGE = [
     return base + '\n\n【本条类型：' + tag + '】用户标明这条是「' + tag + '」类条目，请按这种类型的写法来写。' + (r ? '\n【「' + tag + '」类条目的写法】\n' + r : '');
   }
   function aiFillDialog(it) {
-    var has = !!String(it.p.content || '').trim(), ctrl = null, result = '', newTitle = '', guess = wtGuess(it), tag = guess || WT_OTHER, autoTag = !!guess;
+    var has = !!String(it.p.content || '').trim(), ctrl = null, result = '', newTitle = '', saved = wtTagGet(it), guess = saved ? '' : wtGuess(it), tag = saved || guess || WT_OTHER, autoTag = !!guess, marked = !!saved;
     var m = aiModal('✨ AI帮填 · ' + (cleanName(it.p.name) || '（未命名）'));
     var hh = m.d.querySelector('h3'); hh.style.cssText = 'display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin:0 0 10px';
     hh.appendChild(h('button', { class: 'pst-ib', style: 'flex:none', html: SVG.close, title: '关闭', onclick: function () { close(); } }));
@@ -4080,12 +4094,12 @@ var PST_STITCH_JUDGE = [
     var selBtn = h('button', { class: 'pst-selb', style: 'width:100%;justify-content:space-between;border:1px solid var(--bd);border-radius:12px;background:var(--bg);color:var(--tx)', onclick: function () { grid.style.display = grid.style.display === 'none' ? 'flex' : 'none'; selLbl(); } });
     var grid = h('div', { style: 'display:none;flex-direction:column;gap:6px' });
     var descEl = h('div', { style: 'font-size:12px;color:var(--dim);line-height:1.5;margin:-2px 2px 0' });
-    function selLbl() { selBtn.innerHTML = ''; selBtn.appendChild(h('span', { text: '条目类型：' + (tag === WT_OTHER ? '其他（普通条目）' : tag) + (autoTag ? '（自动判断，可改）' : '') })); descEl.textContent = WT_DESC[tag] || (tag === WT_OTHER ? '' : '你自己建的类型。'); selBtn.appendChild(h('span', { style: 'display:inline-flex;transition:transform .15s;transform:rotate(' + (grid.style.display === 'none' ? 0 : 180) + 'deg)', html: SVG.chev })); }
+    function selLbl() { selBtn.innerHTML = ''; selBtn.appendChild(h('span', { text: '条目类型：' + (tag === WT_OTHER ? '其他（普通条目）' : tag) + (marked ? '（已标记）' : autoTag ? '（自动判断，可改）' : '') })); descEl.textContent = WT_DESC[tag] || (tag === WT_OTHER ? '' : '你自己建的类型。'); selBtn.appendChild(h('span', { style: 'display:inline-flex;transition:transform .15s;transform:rotate(' + (grid.style.display === 'none' ? 0 : 180) + 'deg)', html: SVG.chev })); }
     function drawGrid() {
       grid.innerHTML = '';
       wtList().map(function (t) { return t.n; }).concat([WT_OTHER]).forEach(function (n) {
         var on = n === tag;
-        grid.appendChild(h('button', { class: on ? 'pst-pb' : 'pst-gb', style: 'display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:8px 12px;font-size:14px;height:auto;min-width:0', onclick: function () { tag = n; autoTag = false; grid.style.display = 'none'; cotIn.style.display = n === '卡CoT' ? '' : 'none'; selLbl(); drawGrid(); } }, [h('b', { text: n }), h('span', { style: 'font-size:11.5px;font-weight:400;opacity:.8;white-space:normal;line-height:1.4', text: WT_DESC[n] || '你自己建的类型。' })]));
+        grid.appendChild(h('button', { class: on ? 'pst-pb' : 'pst-gb', style: 'display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:8px 12px;font-size:14px;height:auto;min-width:0', onclick: function () { tag = n; autoTag = false; marked = true; wtTagSet(it, n); grid.style.display = 'none'; cotIn.style.display = n === '卡CoT' ? '' : 'none'; selLbl(); drawGrid(); } }, [h('b', { text: n }), h('span', { style: 'font-size:11.5px;font-weight:400;opacity:.8;white-space:normal;line-height:1.4', text: WT_DESC[n] || '你自己建的类型。' })]));
       });
     }
     selLbl(); drawGrid(); cotIn.style.display = tag === '卡CoT' ? '' : 'none';
@@ -4124,6 +4138,83 @@ var PST_STITCH_JUDGE = [
         m.body.innerHTML = ''; m.body.appendChild(h('div', { class: 'pst-err', text: '生成失败：' + (e && e.message || e) }));
         aiBtns(m.row, [{ text: '重试', primary: true, fn: stage1 }]);
       }
+    }
+    stage1();
+  }
+
+  /* ---------- 快捷任务：标记条目类型。程序先猜，猜不出的让小嘎巴分批判断，你过目、可改，保存后长期有效 ---------- */
+  function aiTagMark() {
+    var m = aiModal('🔖 标记条目类型'), ctrl = null;
+    var hh = m.d.querySelector('h3'); hh.style.cssText = 'display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin:0 0 10px';
+    hh.appendChild(h('button', { class: 'pst-ib', style: 'flex:none', html: SVG.close, title: '关闭', onclick: function () { close(); } }));
+    function close() { if (ctrl) { try { ctrl.abort(); } catch (e) {} } m.d.remove(); }
+    var cands = S.used.concat(S.unused).filter(function (it) { return !it.p.marker && !isShield(it) && String(it.p.content || '').trim(); });
+    var cbRedo = h('input', { type: 'checkbox' }), cbAI = h('input', { type: 'checkbox' }); cbAI.checked = true;
+    function stage1() {
+      var marked = cands.filter(function (it) { return !!wtTagGet(it); }).length;
+      m.body.innerHTML = '';
+      m.body.appendChild(h('div', { style: 'font-size:13px;line-height:1.6;color:var(--dim)', text: '给这套预设里有内容的条目（共 ' + cands.length + ' 条，已标记 ' + marked + ' 条）判断类型：先由程序按名字、位置和内容猜，猜不出来的交给小嘎巴看一眼。结果先让你过目、能改，确认保存后就记下来；以后「AI帮填」「写条目」直接用这个类型，小嘎巴的目录里也会带上类型。' }));
+      m.body.appendChild(h('label', { style: 'display:flex;gap:8px;align-items:center;padding:6px 0' }, [cbRedo, h('span', { text: '已经标过的也重新判断' })]));
+      m.body.appendChild(h('label', { style: 'display:flex;gap:8px;align-items:flex-start;padding:2px 0 6px' }, [cbAI, h('span', { style: 'font-size:14px;line-height:1.5', text: '程序猜不出的，让小嘎巴判断（会调用 AI，每 25 条一次）' })]));
+      var clr = h('button', { class: 'pst-gb', text: '清空这套预设的所有标记', onclick: function () {
+        if (!clr.dataset.sure) { clr.dataset.sure = 1; clr.textContent = '再点一次确认清空'; setTimeout(function () { if (clr.isConnected) { delete clr.dataset.sure; clr.textContent = '清空这套预设的所有标记'; } }, 3000); return; }
+        var st = pstSettings(); if (st.entryTags) delete st.entryTags[wtTagKey()]; pstSave(); toast('已清空'); stage1();
+      } });
+      m.body.appendChild(clr);
+      aiBtns(m.row, [{ text: '关闭', fn: close }, { text: '开始判断', primary: true, fn: run }]);
+    }
+    async function run() {
+      if (!cands.length) { toast('没有有内容的条目'); return; }
+      var redo = cbRedo.checked, useAI = cbAI.checked, rows = [], need = [], names = wtList().map(function (t) { return t.n; });
+      cands.forEach(function (it) {
+        var sv = wtTagGet(it);
+        if (sv && !redo) { rows.push({ it: it, tag: sv, src: '已标记' }); return; }
+        var g = wtGuess(it);
+        if (g) rows.push({ it: it, tag: g, src: '程序判断' });
+        else { var r = { it: it, tag: WT_OTHER, src: '默认' }; rows.push(r); if (useAI) need.push(r); }
+      });
+      var failed = 0;
+      if (need.length) {
+        var typeLines = names.concat([WT_OTHER]).map(function (n) { return '- ' + n + '：' + (WT_DESC[n] || '用户自建的类型，只能按名字判断'); }).join('\n');
+        var SYS = '你是预设条目分类器。预设是 SillyTavern 的提示词预设，每个条目是一段提示词。请按下面的类型说明，给每个条目判断它属于哪一类。\n【类型】\n' + typeLines + '\n规则：只依据条目的标题、位置和内容开头判断；不确定、或只是普通规则、世界观、格式要求的，一律填「' + WT_OTHER + '」，不要硬凑。只输出一个 JSON 对象，键是条目序号（字符串），值是类型名，类型名只能用上面列出的，不要任何解释。';
+        var batches = []; for (var i = 0; i < need.length; i += 25) batches.push(need.slice(i, i + 25));
+        ctrl = new AbortController(); var mine = ctrl;
+        for (var b = 0; b < batches.length; b++) {
+          m.body.innerHTML = ''; aiBtns(m.row, []);
+          m.body.appendChild(h('div', { class: 'pst-pn', style: 'padding:0', text: '小嘎巴判断中…第 ' + (b + 1) + ' / ' + batches.length + ' 批（点右上角 ✕ 可取消）' }));
+          var batch = batches[b];
+          var msg = batch.map(function (r, k) { var it = r.it, pos = S.used.indexOf(it); return (k + 1) + '｜' + (pos >= 0 ? '位置 ' + (pos + 1) + '/' + S.used.length : '未使用') + '｜' + (cleanName(it.p.name) || '（未命名）') + '｜' + String(it.p.content).replace(/\s+/g, ' ').slice(0, 320); }).join('\n');
+          try {
+            var raw = await pstCallAI([{ role: 'system', content: SYS }, { role: 'user', content: msg }], 1500, mine.signal);
+            if (mine.signal.aborted || !m.d.isConnected) return;
+            var mm = /\{[\s\S]*\}/.exec(String(raw || '')), obj = {}; try { obj = JSON.parse(mm ? mm[0] : '{}'); } catch (e2) {}
+            batch.forEach(function (r, k) {
+              var v = String(obj[String(k + 1)] || '').trim(), hit = names.concat([WT_OTHER]).filter(function (n) { return n.toLowerCase() === v.toLowerCase(); })[0];
+              if (hit) { r.tag = hit; r.src = 'AI判断'; }
+            });
+          } catch (e) { if (mine.signal.aborted || !m.d.isConnected) return; failed++; }
+        }
+      }
+      review(rows, failed);
+    }
+    function review(rows, failed) {
+      var cnt = { '已标记': 0, '程序判断': 0, 'AI判断': 0 };
+      rows.forEach(function (r) { if (cnt[r.src] != null) cnt[r.src]++; });
+      m.body.innerHTML = '';
+      m.body.appendChild(h('div', { style: 'font-size:13px;line-height:1.6;color:var(--dim)', text: '判断好了，共 ' + rows.length + ' 条（已标记 ' + cnt['已标记'] + '、程序 ' + cnt['程序判断'] + '、AI ' + cnt['AI判断'] + '）。点右边的类型可以改，改完点「保存标记」。' + (failed ? '有 ' + failed + ' 批没判断成功，那几条先默认为「其他」，可以手动改。' : '') }));
+      rows.forEach(function (r) {
+        var nm = cleanName(r.it.p.name) || '（未命名）', srcEl = h('span', { style: 'font-size:11px;color:var(--dim);flex:none', text: r.src });
+        var tb = h('button', { class: 'pst-selb', style: 'flex:none;width:98px;justify-content:space-between;border:2px solid var(--ac);border-radius:12px;background:transparent;color:var(--tx)', onclick: function () {
+          selMenu(tb, names.concat([WT_OTHER]).map(function (n) { return { text: n + (WT_SHORT[n] ? '　' + WT_SHORT[n] : ''), fn: function () { r.tag = n; r.src = '手动'; srcEl.textContent = '手动'; draw(); } }; }));
+        } });
+        function draw() { tb.innerHTML = ''; tb.appendChild(h('span', { style: 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap', text: r.tag })); tb.appendChild(h('span', { style: 'display:inline-flex;flex:none', html: SVG.chev })); }
+        draw();
+        m.body.appendChild(h('div', { style: 'display:flex;gap:8px;align-items:center;padding:4px 0' }, [h('span', { style: 'flex:1;min-width:0;word-break:break-all;font-size:14px', text: nm }), srcEl, tb]));
+      });
+      aiBtns(m.row, [{ text: '关闭', fn: close }, { text: '保存标记', primary: true, fn: function () {
+        rows.forEach(function (r) { wtTagSet(r.it, r.tag, true); }); pstSave();
+        toast('已标记 ' + rows.length + ' 条'); close();
+      } }]);
     }
     stage1();
   }
@@ -4903,7 +4994,7 @@ var PST_STITCH_JUDGE = [
       var g = used ? gOf(it) : null;
       if (used && (!cur || cur.g !== g)) { cur = { g: g, a: n, b: n }; runs.push(cur); } else if (used) cur.b = n;
       lines.push('#' + n + '｜' + (cleanName(it.p.name) || '（未命名）') + '｜' + (it.p.marker ? '系统占位' : (it.p.role || 'system')) + '｜' +
-        (used ? (aiOnNow(it, true) ? '启用' : '关闭') : '未使用') + '｜' + String(it.p.content || '').length + '字' + aiReadTag(it) + (g ? '｜分组：' + S.groups[g].name : '') + aiInjTag(it));
+        (used ? (aiOnNow(it, true) ? '启用' : '关闭') : '未使用') + '｜' + String(it.p.content || '').length + '字' + aiReadTag(it) + (g ? '｜分组：' + S.groups[g].name : '') + aiInjTag(it) + (wtTagGet(it) && wtTagGet(it) !== WT_OTHER ? '｜类型：' + wtTagGet(it) : ''));
       if (aiShown(it) && !it.p.marker && used && isShield(it)) fulls.push('#' + n + ' ' + aiNm(it) + '：（内容已被用户屏蔽，只能看标题）');
       else if (aiShown(it) && !it.p.marker) {
         var c = String(it.p.content || '');
@@ -6207,7 +6298,7 @@ var PST_STITCH_JUDGE = [
   function aiTagsSys() {
     var names = wtList().map(function (t) { return t.n; });
     if (!names.length) return '';
-    var seen = AI.tagsSeen || {}, s = '【条目类型标签的写法（按需去读）】用户给这几类条目各存了一份写法：' + names.join('、') + '。默认只让你看到这些名字，看不到内容。规则很简单：每次要写或改条目的提示词内容之前，先对照这份名单扫一眼——要写的条目属于其中某一类（比如文风条目、卡CoT 条目、思维链条目），就先用 {"op":"read_tags","names":["文风"],"why":""} 读取这一类的写法（自动放行，一次可以读几类），读完再按它写；名单里没有合适的类型，就不用读，直接按【写提示词规则】写。只是聊天回答、移动、开关、重命名这类不写内容的小操作，不用管名单。读这一轮不要同时给改动操作；读过的不用重复读。';
+    var seen = AI.tagsSeen || {}, s = '【条目类型标签的写法（按需去读）】用户给这几类条目各存了一份写法：' + names.join('、') + '。默认只让你看到这些名字，看不到内容；目录里有的条目后面标着「类型：xx」，那是用户已经标好的类型。规则很简单：每次要写或改条目的提示词内容之前，先对照这份名单扫一眼——要写的条目属于其中某一类（比如文风条目、卡CoT 条目、思维链条目），就先用 {"op":"read_tags","names":["文风"],"why":""} 读取这一类的写法（自动放行，一次可以读几类），读完再按它写；名单里没有合适的类型，就不用读，直接按【写提示词规则】写。只是聊天回答、移动、开关、重命名这类不写内容的小操作，不用管名单。读这一轮不要同时给改动操作；读过的不用重复读。';
     names.filter(function (n) { return seen[n]; }).forEach(function (n) {
       var r = wtRules(n);
       s += '\n\n【「' + n + '」类条目的写法】' + (r ? '\n' + r : '（用户还没写这个类型的具体写法，按「' + n + '」这个名字的常见写法来写）');
