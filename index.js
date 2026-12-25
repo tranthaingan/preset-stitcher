@@ -1,4 +1,3 @@
-```javascript
 /* 缝缝器（预设缝合神器）· SillyTavern 扩展版。装好后在「扩展」面板里找到「缝缝器」，勾选/取消「启用缝缝器」即可开关；
    同一处还有「自动更新」「检测更新」「更新」，更新失败会给出可复制的扩展链接。
    开启后，预设页「提示词」上方会多出「酒馆当前预设编辑」「预设缝合入口」两条入口；
@@ -16,15 +15,15 @@ function pstStart() {
      0. 小工具
      ========================================================= */
   var VER = 'v2.58';
-  var PAL = ['#7aa2ff', '#4fd1a5', '#ffb454', '#ff7a90', '#c58bff', '#4fd1e8', '#e6d35a', '#ff8f5a'];   /* 分组颜色：每个组一种，方便一眼区分 */
-  var MEM = {};   /* 浏览器不让存时的内存兜底 */
+  我们的 朋友 = ['#7aa2ff', '#4fd1a5', '#ffb454', '#ff7a90', '#c58bff', '#4fd1e8', '#e6d35a', '#ff8f5a'];   /* 分组颜色：每个组一种，方便一眼区分 */
+  我们的 内存 = {};   /* 浏览器不让存时的内存兜底 */
   function lsGet(k, d) { try { var v = P.localStorage.getItem('pst_' + k); return v == null ? (k in MEM ? MEM[k] : d) : JSON.parse(v); } catch (e) { return k in MEM ? MEM[k] : d; } }
   function lsSet(k, v) { MEM[k] = v; try { P.localStorage.setItem('pst_' + k, JSON.stringify(v)); } catch (e) {} }
   function lsDel(k) { delete MEM[k]; try { P.localStorage.removeItem('pst_' + k); } catch (e) {} }
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
   function uuid() {
-    if (P.crypto && P.crypto.randomUUID) { try { return P.crypto.randomUUID(); } catch (e) {} }
-    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) { var r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); });
+. && ...;
+ ., = . * | ; === ? : & | .; ;
   }
   function h(tag, a, kids) {
     var e = D.createElement(tag);
@@ -35,27 +34,27 @@ function pstStart() {
       else if (k === 'html') e.innerHTML = v;
       else if (k === 'style') e.style.cssText = v;
       else if (k.slice(0, 2) === 'on') e.addEventListener(k.slice(2), v);
-      else if (v !== false && v != null) e.setAttribute(k, v === true ? '' : v);
+ !== && != ., === ? : ;
     }
     (kids || []).forEach(function (c) { if (c != null) e.appendChild(typeof c === 'string' ? D.createTextNode(c) : c); });
     return e;
   }
   var SVG = {
     grip: '<svg width="16" height="22" viewBox="0 0 16 22" fill="currentColor"><circle cx="4" cy="4" r="1.8"/><circle cx="12" cy="4" r="1.8"/><circle cx="4" cy="11" r="1.8"/><circle cx="12" cy="11" r="1.8"/><circle cx="4" cy="18" r="1.8"/><circle cx="12" cy="18" r="1.8"/></svg>',
-    chev: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 9 L12 15.5 L18.5 9"/></svg>',
-    plus: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 4v16M4 12h16"/></svg>',
+    chev: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">​​<path d="M5.5 9 L12 15.5 L18.5 9"/></svg>',
+    plus: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round">​​<path d="M12 4v16M4 12h16"/></svg>',
     more: '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>',
-    back: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4 L7 12 L15 20"/></svg>',
-    undo: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 L4 9 L9 4"/><path d="M4 9 H15 a5 5 0 0 1 0 10 H11"/></svg>',
-    redo: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14 L20 9 L15 4"/><path d="M20 9 H9 a5 5 0 0 0 0 10 H13"/></svg>',
-    search: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l5 5"/></svg>',
-    trash: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/></svg>',
-    copy: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>',
-    pen: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>',
-    tick: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>',
-    close: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M5 5l14 14M19 5L5 19"/></svg>'
+    back: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">​​<path d="M15 4 L7 12 L15 20"/></svg>',
+    undo: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">​​<path d="M9 14 L4 9 L9 4"/><path d="M4 9 H15 a5 5 0 0 1 0 10 H11"/></svg>',
+    redo: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">​​<path d="M15 14 L20 9 L15 4"/><path d="M20 9 H9 a5 5 0 0 0 0 10 H13"/></svg>',
+    search: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">​​<circle cx="11" cy="11" r="6.5"/><path d="M16 16l5 5"/></svg>',
+    trash: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">​​<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/></svg>',
+    copy: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">​​<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>',
+    pen: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">​​<path d="M4 20h4L19 9l-4-4L4 16z"/></svg>',
+    tick: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">​​<path d="M5 12l5 5L20 7"/></svg>',
+    close: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round">​​<path d="M5 5l14 14M19 5L5 19"/></svg>'
   };
-\u00a0\u3000\s
+  function cleanName(s) { return String(s == null ? '' : s).replace(/[\u00a0\u3000]/g, ' ').replace(/\s+/g, ' ').trim(); }
 
   /* =========================================================
      1. 读取 / 保存预设（走酒馆自己的接口）
@@ -7783,63 +7782,63 @@ async function pstCallAIOnce(messages, maxTokens, signal) {
   } else {
     const o = ctx.chatCompletionSettings || {}, src = o.chat_completion_source || '';
     /* 优先走后端直连，绕开酒馆前端 generateRaw 的宏替换（否则 {{setvar::}} 会被执行清空、{{getvar::}} 会被展开成纯文本） */
-    如果 (来源) 尝试.推(['按酒馆当前设置直接请求', 功能 () {
- 别的 像素 = 这.反向代理 ? { 网址: 这.反向代理, 密码: 这.代理密码 } : 无效的;
- = , || . || , . URL, , . || . || , , ;
-如果 (src === '风俗') {
-如果 (o.custom_include_headers) b.custom_include_headers = o.custom_include_headers;
-如果 (o.custom_include_body) b.custom_include_body = o.custom_include_body;
-如果 (o.custom_exclude_body) b.custom_exclude_body = o.custom_exclude_body;
+    if (src) tries.push(['按酒馆当前设置直接请求', function () {
+      const px = o.reverse_proxy ? { url: o.reverse_proxy, password: o.proxy_password } : null;
+      const b = pstAiBodyFrom(src, o[AI_MODEL_KEY[src]] || o.custom_model || '', o.custom_url, px, o.custom_prompt_post_processing || o.prompt_post_processing || '', messages, maxTokens);
+      if (src === 'custom') {
+        if (o.custom_include_headers) b.custom_include_headers = o.custom_include_headers;
+        if (o.custom_include_body) b.custom_include_body = o.custom_include_body;
+        if (o.custom_exclude_body) b.custom_exclude_body = o.custom_exclude_body;
       }
-返回 pstAiBackend(b, signal);
+      return pstAiBackend(b, signal);
     }]);
- && . ., ., ;
-常量 (typeof ctx.generateRaw === 'function') tries.push(['酒馆当前连接（generateRaw）', function () {
+    if (cm && cm.selectedProfile) tries.push(['酒馆当前选中的连接配置', viaSend(cm.selectedProfile, false)]);
+    if (typeof ctx.generateRaw === 'function') tries.push(['酒馆当前连接（generateRaw）', function () {
       /* 兜底走 generateRaw 时，临时用零宽空格打断 {{，防止酒馆宏引擎执行 setvar/addvar/getvar；返回后再还原 */
- const safeMsgs = (messages || []).map(function (m) {
-如果 (!m || typeof m !== 'object') 返回 m;
- . === ., , : .., \u200B ;
-.. ., , : .. && . === && === ., , : .., : ; ;
-返回 m；
+      const safeMsgs = (messages || []).map(function (m) {
+        if (!m || typeof m !== 'object') return m;
+        if (typeof m.content === 'string') return Object.assign({}, m, { content: m.content.replace(/\{\{/g, '{\u200B{') });
+        if (Array.isArray(m.content)) return Object.assign({}, m, { content: m.content.map(function (p) { return p && p.type === 'text' && typeof p.text === 'string' ? Object.assign({}, p, { text: p.text.replace(/\{\{/g, '{\u200B{') }) : p; }) });
+        return m;
       });
- 返回 ctx.generateRaw({ prompt: safeMsgs, responseLength: maxTokens || 2048 }).then(功能 (r) {
-返回 类型 r === 'string' ? r.replace(/\{\u200B\{/g, '{{') : r;
+      return ctx.generateRaw({ prompt: safeMsgs, responseLength: maxTokens || 2048 }).then(function (r) {
+        return typeof r === 'string' ? r.replace(/\{\u200B\{/g, '{{') : r;
       });
     }]);
   }
-  如果 (!tries.length) 扔 新的 Error('没有可用的发送方式：请在缝缝器 ⚙️ 设置 → AI 小助手 里选一个 API，或用「自定义地址」。');
- 常量 errs = [];
- = ; < .; ++ 
-尝试 {
- 常量 out = 等待 tries[i][1]();
-常量 text = 类型 out === 'string' ? out : pstAiText(out);
-      如果 (!String(text || '').trim()) 扔 新的 Error('模型没有返回内容（可能被拦截、超时，或思考用完了字数）');
-如果 (/^\s*\[(API ?错误|API ?Error)\]/i.test(String(text))) 扔 新的 Error(String(text).replace(/^\s*\[[^\]]*\]\s*/, '').slice(0, 240));
- pstCallAI.last = tries[i][0];
-返回文本；
- } 抓住 (e) {
-如果（信号已发出且信号已中止）则抛出异常 e；
-. + + + && . || ., ;
+  if (!tries.length) throw new Error('没有可用的发送方式：请在缝缝器 ⚙️ 设置 → AI 小助手 里选一个 API，或用「自定义地址」。');
+  const errs = [];
+  for (let i = 0; i < tries.length; i++) {
+    try {
+      const out = await tries[i][1]();
+      const text = typeof out === 'string' ? out : pstAiText(out);
+      if (!String(text || '').trim()) throw new Error('模型没有返回内容（可能被拦截、超时，或思考用完了字数）');
+      if (/^\s*\[(API ?错误|API ?Error)\]/i.test(String(text))) throw new Error(String(text).replace(/^\s*\[[^\]]*\]\s*/, '').slice(0, 240));
+      pstCallAI.last = tries[i][0];
+      return text;
+    } catch (e) {
+      if (signal && signal.aborted) throw e;
+      errs.push('· ' + tries[i][0] + '：' + String(e && e.message || e).slice(0, 240));
     }
   }
- + + \n + .\n;
+  throw new Error('AI 请求失败（现在用的是：' + pstAiDescribe() + '）\n' + errs.join('\n'));
 }
 
-功能 pstAddPanel() {
-如果 (document.getElementById('pst_ext_settings')) 返回 true;
-常量 host = document.getElementById('extensions_settings2') || document.getElementById('extensions_settings');
-如果 (!host) 返回 false；
- 常量 st = pstSettings(), on = !!st.enabled;
-常量 wrap = document.createElement('div');
-wrap.id = 'pst_ext_settings';
-wrap.className = 'pst-ext-settings';
- wrap.innerHTML =
-'<div class="inline-drawer">' +
-'<div class="inline-drawer-toggle inline-drawer-header">' +
+function pstAddPanel() {
+  if (document.getElementById('pst_ext_settings')) return true;
+  const host = document.getElementById('extensions_settings2') || document.getElementById('extensions_settings');
+  if (!host) return false;
+  const st = pstSettings(), on = !!st.enabled;
+  const wrap = document.createElement('div');
+  wrap.id = 'pst_ext_settings';
+  wrap.className = 'pst-ext-settings';
+  wrap.innerHTML =
+    '<div class="inline-drawer">' +
+      '<div class="inline-drawer-toggle inline-drawer-header">' +
         '<b>预设缝缝器 🧵</b>' +
-'<div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>' +
-'</div>' +
-'<div class="inline-drawer-content">' +
+        '<div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>' +
+      '</div>' +
+      '<div class="inline-drawer-content">' +
 '<label class="checkbox_label" for="pst_ext_enabled">' +
 '<input type="checkbox" id="pst_ext_enabled"' + (on ? ' checked' : '') + '>' +
           '<span>启用预设缝缝器</span>' +
@@ -7865,12 +7864,12 @@ wrap.className = 'pst-ext-settings';
         '<div class="pst-ext-note">作者linda·琳:检测或者更新失败时要多尝试两次，更新成功须刷新酒馆。</div>' +
 '</div>' +
 '</div>';
- host.appendChild(wrap); pstBadge(PST_NEW);
-wrap.querySelector('#pst_ext_enabled').addEventListener('change', 功能 () { pstSetEnabled(这.checked); });
-wrap.querySelector('#pst_ext_notify').addEventListener('change', 功能 () { pstSettings().notify = 这.checked; 如果 (这.checked) pstSettings().skipSha = ''; pstSave(); });
-wrap.querySelector('#pst_ext_auto').addEventListener('change', 功能 () { pstSettings().autoUpdate = 这.checked; pstSave(); 如果 (这.checked) pstAutoUpdate(); });
-wrap.querySelector('#pst_upd_check').addEventListener('click', 功能 () { 常量 f = document.getElementById('pst_upd_fail'); 如果 (f) f.style.display = 'none'; pstCheck(false); });
-wrap.querySelector('#pst_upd_go').addEventListener('click', 功能 () { 常量 f = document.getElementById('pst_upd_fail'); 如果 (f) f.style.display = 'none'; pstUpdate(false); });
+ host.appendChild(wrap); pstInit(PST_NEW);
+wrap.querySelector('#pst_ext_enabled').addEventListener('change', 别的 () { pstSetEnabled(this.checked); });
+wrap.querySelector('#pst_ext_notify').addEventListener('change', function () { pstSettings().notify = this.checked; if (this.checked) pstSettings().skipSha = ''; pstSave(); });
+wrap.querySelector('#pst_ext_auto').addEventListener('change', function () { pstSettings().autoUpdate = this.checked; pstSave(); if (this.checked) pstAutoUpdate(); });
+wrap.querySelector('#pst_upd_check').addEventListener('click', function () { const f = document.getElementById('pst_upd_fail'); if (f) f.style.display = 'none'; pstCheck(false); });
+wrap.querySelector('#pst_upd_go').addEventListener('click', function () { const f = document.getElementById('pst_upd_fail'); if (f) f.style.display = 'none'; pstUpdate(false); });
 . = .; && !. . = + . || ; ;
 返回 true；
 }
@@ -7878,11 +7877,10 @@ wrap.querySelector('#pst_upd_go').addEventListener('click', 功能 () { 常量 f
 函数 pstInit() {
 令 tries = 0；
  === && ++ < , ; ;
-如果 (pstSettings().enabled) { 尝试 { pstStart(); } 抓住 (e) { console.error('[缝缝器] 启动失败', e); } }
- setTimeout(功能 () { pstAutoUpdate().catch(功能 () {}); }, 6000);
+if (pstSettings().enabled) { try { pstStart(); } catch (e) { console.error('[缝缝器] 启动失败', e); } }
+ setTimeout(function () { pstAutoUpdate().catch(function () {}); }, 6000);
 }
 
- jQuery === ;
+如果 (typeof jQuery === 'function') jQuery(pstInit);
 否则，如果 (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', pstInit);
 否则 pstInit();
-```
