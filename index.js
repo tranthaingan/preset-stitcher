@@ -1,3 +1,4 @@
+```javascript
 /* 缝缝器（预设缝合神器）· SillyTavern 扩展版。装好后在「扩展」面板里找到「缝缝器」，勾选/取消「启用缝缝器」即可开关；
    同一处还有「自动更新」「检测更新」「更新」，更新失败会给出可复制的扩展链接。
    开启后，预设页「提示词」上方会多出「酒馆当前预设编辑」「预设缝合入口」两条入口；
@@ -54,7 +55,7 @@ function pstStart() {
     tick: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>',
     close: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M5 5l14 14M19 5L5 19"/></svg>'
   };
-  function cleanName(s) { return String(s == null ? '' : s).replace(/[\u00a0\u3000]/g, ' ').replace(/\s+/g, ' ').trim(); }
+\u00a0\u3000\s
 
   /* =========================================================
      1. 读取 / 保存预设（走酒馆自己的接口）
@@ -3655,7 +3656,7 @@ var PST_STITCH_JUDGE = [
     var m = aiModal('🔣 检查变量');
     var hh = m.d.querySelector('h3'); hh.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 10px';
     hh.appendChild(h('button', { class: 'pst-ib', html: SVG.close, title: '关闭', onclick: function () { m.d.remove(); } }));
-    var opts = [['变量检查', '请帮我检查变量（只指 {{setvar::}}、{{addvar::}}、{{getvar::}} 这类变量写法，不检查 {{user}}、{{char}} 这类普通宏），只检查、先不要改。先读缝合规则，再在读取范围内读取所有已启用条目的正文，然后逐项核对：1）只 set 没有 get（定义了没人读）；2）有 get 找不到 set（没定义）；3）addvar 之前没有空 setvar 打底；4）同名变量被多处 set 互相覆盖；5）变量名在 set / add / get 之间写得不一致（含全半角、空格）；6）get 出现在 set 之前；7）本地与全局变量（xxxglobalvar）混用；最后列出问题清单，我确认后你再改。'], ['宏检查', '请检查已启用条目里的宏（{{user}}、{{char}}、{{lastUserMessage}}、{{random::}}、{{roll::}}、{{time}} 等）的拼写、参数和花括号。写对的一个字都不要动；只有确实写错的才给操作单，只改出错的那一处，不顺手润色或调整别的内容。拿不准的只列出来问我，不要改。全部正确就直接说没问题。这个任务不需要查知识库，也不需要读任何规则，直接根据目录和条目正文来做。']];
+    var opts = [['变量检查', '请帮我检查变量（只指 {{setvar::}}、{{addvar::}}、{{getvar::}} 这类变量写法，不检查 {{user}}、{{char}} 这类普通宏），只检查、先不要改。先读缝合规则，再在读取范围内读取所有相关条目的正文（包括已关闭的清空变量、setvar/addvar 和获取变量条目，不能因为条目处于关闭状态就跳过或当成缺失），然后逐项核对：1）只 set 没有 get（定义了没人读；若对应的 get 条目存在但当前是关闭状态，不算缺少 get，只需顺便提示一下即可）；2）有 get 找不到 set（没定义）；3）addvar 之前没有空 setvar 打底；4）同名变量被多处 set 互相覆盖；5）变量名在 set / add / get 之间写得不一致（含全半角、空格）；6）get 出现在 set 之前；7）本地与全局变量（xxxglobalvar）混用；最后列出问题清单，我确认后你再改。'], ['宏检查', '请检查已启用条目里的宏（{{user}}、{{char}}、{{lastUserMessage}}、{{random::}}、{{roll::}}、{{time}} 等）的拼写、参数和花括号。写对的一个字都不要动；只有确实写错的才给操作单，只改出错的那一处，不顺手润色或调整别的内容。拿不准的只列出来问我，不要改。全部正确就直接说没问题。这个任务不需要查知识库，也不需要读任何规则，直接根据目录和条目正文来做。']];
     var boxes = opts.map(function (o) { var cb = h('input', { type: 'checkbox' }); m.body.appendChild(h('label', { style: 'display:flex;gap:8px;align-items:center;padding:6px 0' }, [cb, h('span', { text: o[0] })])); return cb; });
     boxes[0].checked = true;
     aiBtns(m.row, [
@@ -7781,88 +7782,107 @@ async function pstCallAIOnce(messages, maxTokens, signal) {
     tries.push(['连接配置（带预设参数）', viaSend(sel, true)]);
   } else {
     const o = ctx.chatCompletionSettings || {}, src = o.chat_completion_source || '';
-    if (typeof ctx.generateRaw === 'function') tries.push(['酒馆当前连接（generateRaw）', function () { return ctx.generateRaw({ prompt: messages, responseLength: maxTokens || 2048 }); }]);
-    if (src) tries.push(['按酒馆当前设置直接请求', function () {
-      const px = o.reverse_proxy ? { url: o.reverse_proxy, password: o.proxy_password } : null;
-      return pstAiBackend(pstAiBodyFrom(src, o[AI_MODEL_KEY[src]] || o.custom_model || '', o.custom_url, px, o.custom_prompt_post_processing || o.prompt_post_processing || '', messages, maxTokens), signal);
+    /* 优先走后端直连，绕开酒馆前端 generateRaw 的宏替换（否则 {{setvar::}} 会被执行清空、{{getvar::}} 会被展开成纯文本） */
+    如果 (来源) 尝试.推(['按酒馆当前设置直接请求', 功能 () {
+ 别的 像素 = 这.反向代理 ? { 网址: 这.反向代理, 密码: 这.代理密码 } : 无效的;
+ = , || . || , . URL, , . || . || , , ;
+如果 (src === '风俗') {
+如果 (o.custom_include_headers) b.custom_include_headers = o.custom_include_headers;
+如果 (o.custom_include_body) b.custom_include_body = o.custom_include_body;
+如果 (o.custom_exclude_body) b.custom_exclude_body = o.custom_exclude_body;
+      }
+返回 pstAiBackend(b, signal);
     }]);
-    if (cm && cm.selectedProfile) tries.push(['酒馆当前选中的连接配置', viaSend(cm.selectedProfile, false)]);
+ && . ., ., ;
+常量 (typeof ctx.generateRaw === 'function') tries.push(['酒馆当前连接（generateRaw）', function () {
+      /* 兜底走 generateRaw 时，临时用零宽空格打断 {{，防止酒馆宏引擎执行 setvar/addvar/getvar；返回后再还原 */
+ const safeMsgs = (messages || []).map(function (m) {
+如果 (!m || typeof m !== 'object') 返回 m;
+ . === ., , : .., \u200B ;
+.. ., , : .. && . === && === ., , : .., : ; ;
+返回 m；
+      });
+ 返回 ctx.generateRaw({ prompt: safeMsgs, responseLength: maxTokens || 2048 }).then(功能 (r) {
+返回 类型 r === 'string' ? r.replace(/\{\u200B\{/g, '{{') : r;
+      });
+    }]);
   }
-  if (!tries.length) throw new Error('没有可用的发送方式：请在缝缝器 ⚙️ 设置 → AI 小助手 里选一个 API，或用「自定义地址」。');
-  const errs = [];
-  for (let i = 0; i < tries.length; i++) {
-    try {
-      const out = await tries[i][1]();
-      const text = typeof out === 'string' ? out : pstAiText(out);
-      if (!String(text || '').trim()) throw new Error('模型没有返回内容（可能被拦截、超时，或思考用完了字数）');
-      if (/^\s*\[(API ?错误|API ?Error)\]/i.test(String(text))) throw new Error(String(text).replace(/^\s*\[[^\]]*\]\s*/, '').slice(0, 240));
-      pstCallAI.last = tries[i][0];
-      return text;
-    } catch (e) {
-      if (signal && signal.aborted) throw e;
-      errs.push('· ' + tries[i][0] + '：' + String(e && e.message || e).slice(0, 240));
+  如果 (!tries.length) 扔 新的 Error('没有可用的发送方式：请在缝缝器 ⚙️ 设置 → AI 小助手 里选一个 API，或用「自定义地址」。');
+ 常量 errs = [];
+ = ; < .; ++ 
+尝试 {
+ 常量 out = 等待 tries[i][1]();
+常量 text = 类型 out === 'string' ? out : pstAiText(out);
+      如果 (!String(text || '').trim()) 扔 新的 Error('模型没有返回内容（可能被拦截、超时，或思考用完了字数）');
+如果 (/^\s*\[(API ?错误|API ?Error)\]/i.test(String(text))) 扔 新的 Error(String(text).replace(/^\s*\[[^\]]*\]\s*/, '').slice(0, 240));
+ pstCallAI.last = tries[i][0];
+返回文本；
+ } 抓住 (e) {
+如果（信号已发出且信号已中止）则抛出异常 e；
+. + + + && . || ., ;
     }
   }
-  throw new Error('AI 请求失败（现在用的是：' + pstAiDescribe() + '）\n' + errs.join('\n'));
+ + + \n + .\n;
 }
 
-function pstAddPanel() {
-  if (document.getElementById('pst_ext_settings')) return true;
-  const host = document.getElementById('extensions_settings2') || document.getElementById('extensions_settings');
-  if (!host) return false;
-  const st = pstSettings(), on = !!st.enabled;
-  const wrap = document.createElement('div');
-  wrap.id = 'pst_ext_settings';
-  wrap.className = 'pst-ext-settings';
-  wrap.innerHTML =
-    '<div class="inline-drawer">' +
-      '<div class="inline-drawer-toggle inline-drawer-header">' +
+功能 pstAddPanel() {
+如果 (document.getElementById('pst_ext_settings')) 返回 true;
+常量 host = document.getElementById('extensions_settings2') || document.getElementById('extensions_settings');
+如果 (!host) 返回 false；
+ 常量 st = pstSettings(), on = !!st.enabled;
+常量 wrap = document.createElement('div');
+wrap.id = 'pst_ext_settings';
+wrap.className = 'pst-ext-settings';
+ wrap.innerHTML =
+'<div class="inline-drawer">' +
+'<div class="inline-drawer-toggle inline-drawer-header">' +
         '<b>预设缝缝器 🧵</b>' +
-        '<div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>' +
-      '</div>' +
-      '<div class="inline-drawer-content">' +
-        '<label class="checkbox_label" for="pst_ext_enabled">' +
-          '<input type="checkbox" id="pst_ext_enabled"' + (on ? ' checked' : '') + '>' +
+'<div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>' +
+'</div>' +
+'<div class="inline-drawer-content">' +
+'<label class="checkbox_label" for="pst_ext_enabled">' +
+'<input type="checkbox" id="pst_ext_enabled"' + (on ? ' checked' : '') + '>' +
           '<span>启用预设缝缝器</span>' +
-        '</label>' +
-        '<div class="pst-ext-note">当前状态：<span id="pst_ext_state">' + (on ? '已启用' : '已停用') + '</span>。' +
+'</label>' +
+'<div class="pst-ext-note">当前状态：<span id="pst_ext_state">' + (on ? '已启用' : '已停用') + '</span>。 ' +
         '取消勾选会立刻关掉：预设页的两个入口、原生列表里的分组/⋯ 菜单/未连接框都会收起，酒馆恢复原样；重新勾选立刻恢复，不用刷新页面。</div>' +
-        '<hr class="sysHR">' +
-        '<label class="checkbox_label" for="pst_ext_auto">' +
-          '<input type="checkbox" id="pst_ext_auto"' + (st.autoUpdate ? ' checked' : '') + '>' +
+'<hr class="sysHR">' +
+'<label class="checkbox_label" for="pst_ext_auto">' +
+'<input type="checkbox" id="pst_ext_auto"' + (st.autoUpdate ? ' checked' : '') + '>' +
           '<span>自动更新（打开酒馆时自动检测，有新版就装上）</span>' +
-        '</label>' +
-        '<label class="checkbox_label" for="pst_ext_notify">' +
-          '<input type="checkbox" id="pst_ext_notify"' + (st.notify ? ' checked' : '') + '>' +
+'</label>' +
+'<label class="checkbox_label" for="pst_ext_notify">' +
+'<input type="checkbox" id="pst_ext_notify"' + (st.notify ? ' checked' : '') + '>' +
           '<span>有新版本时弹窗提醒</span>' +
-        '</label>' +
-        '<div class="pst-upd-btns">' +
-          '<button type="button" class="menu_button" id="pst_upd_check">检测更新</button>' +
-          '<button type="button" class="menu_button" id="pst_upd_go">更新</button>' +
-        '</div>' +
-        '<div class="pst-ext-note" id="pst_upd_status"></div>' +
-        '<div class="pst-ext-note pst-upd-fail" id="pst_upd_fail" style="display:none"></div>' +
-        '<hr class="sysHR">' +
+'</label>' +
+'<div class="pst-upd-btns">' +
+'<button type="button" class="menu_button" id="pst_upd_check">检测更新</button>' +
+'<button type="button" class="menu_button" id="pst_upd_go">更新</button>' +
+'</div>' +
+'<div class="pst-ext-note" id="pst_upd_status"></div>' +
+'<div class="pst-ext-note pst-upd-fail" id="pst_upd_fail" style="display:none"></div>' +
+'<hr class="sysHR">' +
         '<div class="pst-ext-note">作者linda·琳:检测或者更新失败时要多尝试两次，更新成功须刷新酒馆。</div>' +
-      '</div>' +
-    '</div>';
-  host.appendChild(wrap); pstBadge(PST_NEW);
-  wrap.querySelector('#pst_ext_enabled').addEventListener('change', function () { pstSetEnabled(this.checked); });
-  wrap.querySelector('#pst_ext_notify').addEventListener('change', function () { pstSettings().notify = this.checked; if (this.checked) pstSettings().skipSha = ''; pstSave(); });
-  wrap.querySelector('#pst_ext_auto').addEventListener('change', function () { pstSettings().autoUpdate = this.checked; pstSave(); if (this.checked) pstAutoUpdate(); });
-  wrap.querySelector('#pst_upd_check').addEventListener('click', function () { const f = document.getElementById('pst_upd_fail'); if (f) f.style.display = 'none'; pstCheck(false); });
-  wrap.querySelector('#pst_upd_go').addEventListener('click', function () { const f = document.getElementById('pst_upd_fail'); if (f) f.style.display = 'none'; pstUpdate(false); });
-  pstManifest().then(function (m) { const el = document.getElementById('pst_upd_status'); if (el && !el.innerHTML) el.textContent = '当前版本 v' + (m.version || '?'); });
-  return true;
+'</div>' +
+'</div>';
+ host.appendChild(wrap); pstBadge(PST_NEW);
+wrap.querySelector('#pst_ext_enabled').addEventListener('change', 功能 () { pstSetEnabled(这.checked); });
+wrap.querySelector('#pst_ext_notify').addEventListener('change', 功能 () { pstSettings().notify = 这.checked; 如果 (这.checked) pstSettings().skipSha = ''; pstSave(); });
+wrap.querySelector('#pst_ext_auto').addEventListener('change', 功能 () { pstSettings().autoUpdate = 这.checked; pstSave(); 如果 (这.checked) pstAutoUpdate(); });
+wrap.querySelector('#pst_upd_check').addEventListener('click', 功能 () { 常量 f = document.getElementById('pst_upd_fail'); 如果 (f) f.style.display = 'none'; pstCheck(false); });
+wrap.querySelector('#pst_upd_go').addEventListener('click', 功能 () { 常量 f = document.getElementById('pst_upd_fail'); 如果 (f) f.style.display = 'none'; pstUpdate(false); });
+. = .; && !. . = + . || ; ;
+返回 true；
 }
 
-function pstInit() {
-  let tries = 0;
-  (function tryPanel() { if (pstAddPanel() === false && tries++ < 40) setTimeout(tryPanel, 500); })();
-  if (pstSettings().enabled) { try { pstStart(); } catch (e) { console.error('[缝缝器] 启动失败', e); } }
-  setTimeout(function () { pstAutoUpdate().catch(function () {}); }, 6000);
+函数 pstInit() {
+令 tries = 0；
+ === && ++ < , ; ;
+如果 (pstSettings().enabled) { 尝试 { pstStart(); } 抓住 (e) { console.error('[缝缝器] 启动失败', e); } }
+ setTimeout(功能 () { pstAutoUpdate().catch(功能 () {}); }, 6000);
 }
 
-if (typeof jQuery === 'function') jQuery(pstInit);
-else if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', pstInit);
-else pstInit();
+ jQuery === ;
+否则，如果 (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', pstInit);
+否则 pstInit();
+```
